@@ -2282,7 +2282,7 @@ i.la{text-decoration:underline dotted;cursor:help}
         if (typeof RUX !== 'undefined' && RUX && RUX.scroll) {
           // Shared papyrus scroll: queues with the forum proclamations so nothing overlaps.
           sceneBusy = true;
-          const lines = sc.lines.map(([who, t]) => { const c = D.CAST[who]; return (c && c.name ? c.name + ': ' : '') + plain(t); });
+          const lines = sc.lines.map(([who, t]) => { const c = D.CAST[who]; return c && c.name ? { speaker: c.name, avatar: c.art, text: plain(t) } : plain(t); });
           if (sc.gift) lines.push('Gift: ' + Object.entries(sc.gift).map(([id, n]) => n + ' ' + itemName(id)).join(', ') + '.');
           RUX.scroll({ title: sc.kicker + ' · ' + sc.title, lines, button: first ? 'Begin' : 'Continue' }).then(() => {
             const G = game(); if (G && G.story && G.story.queue[0] && G.story.queue[0].id === q.id) finishScene(G);
