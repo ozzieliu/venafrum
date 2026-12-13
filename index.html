@@ -441,6 +441,14 @@ function shadeSource(S, x, y) {
     const t = tileAt(S, x + dx, y + dy); if (isTree(t)) return (t.old ? 'old olive' : CROPS[t.crop].name.toLowerCase()) + ' to the ' + (dy ? 'south' : dx < 0 ? 'west' : 'east'); }
   return null;
 }
+// East of the river the land is a sun-baked hillside: dry-loving crops thrive there.
+function parched(x) { return x > CONFIG.grid.riverX + 1; }
+function groundOf(S, x, y, t, ignoreBucket) {
+  const w = wetSource(S, x, y, t, ignoreBucket);
+  if (w) return { kind: 'wet', label: 'Wet from the ' + w };
+  if (parched(x)) return { kind: 'dry', label: 'Dry hillside' };
+  return { kind: 'plain', label: 'Plain ground' };
+}
 function wetSource(S, x, y, t, ignoreBucket) {
   if (riverside(x)) return 'river';
   if (neighbors(S, x, y).some(n => n.t.well)) return 'well';
@@ -459,9 +467,12 @@ function computeMods(S, x, y, cropId, t, opt = {}) {
     items.push({ label: (sh ? 'Shaded by ' + sh : 'Full sun') + (match ? '' : ` (wants ${c.light})`), v: match ? M.lightMatch : M.lightMismatch });
   }
   if (c.water !== 'any') {
-    const w = wetSource(S, x, y, t, opt.ignoreBucket);
-    const match = (c.water === 'thirsty') === !!w;
-    items.push({ label: (w ? 'Wet from the ' + w : 'Dry ground') + (match ? '' : ` (wants ${c.water === 'dry' ? 'dry' : 'water'})`), v: match ? M.waterMatch : M.waterMismatch });
+    // ground is wet, plain or parched. Plain ground is neutral for everyone.
+    const g = groundOf(S, x, y, t, opt.ignoreBucket);
+    if (g.kind !== 'plain') {
+      const match = (c.water === 'thirsty') === (g.kind === 'wet');
+      items.push({ label: g.label + (match ? '' : ` (wants ${c.water === 'dry' ? 'dry' : 'water'})`), v: match ? M.waterMatch : M.waterMismatch });
+    }
   }
   const rich = (opt.projected ? tile.rich : tile.richActive) && !c.enriches; // legumes feed others, not themselves
   if (rich) items.push({ label: 'Rich soil from beans', v: M.richSoil });
@@ -1141,7 +1152,7 @@ if (typeof document !== 'undefined') (function UI() {
     const nb = neighbors(S, x, y);
     const out = [];
     out.push(['Light', sh ? 'Shaded by ' + sh : 'Full sun']);
-    out.push(['Water', wet ? 'Wet from the ' + wet + (wet === 'bucket' ? ` (${fmt(t.wetUntil - S.now)} left)` : '') : 'Dry ground']);
+    out.push(['Water', wet ? 'Wet from the ' + wet + (wet === 'bucket' ? ` (${fmt(t.wetUntil - S.now)} left)` : '') : groundOf(S, x, y, S.now).label]);
     if (wet !== 'bucket' && t.wetUntil > S.now) out.push(['Bucket', fmt(t.wetUntil - S.now) + ' of extra water']);
     out.push(['Soil', t.richActive ? 'Rich (feeding this crop)' : t.rich ? 'Rich, ready for the next crop' : 'Ordinary']);
     const bees = nb.filter(n => n.t.crop && CROPS[n.t.crop].flowering).length;
@@ -1162,7 +1173,7 @@ if (typeof document !== 'undefined') (function UI() {
   function tileChips(k) {
     const [x, y] = k.split(',').map(Number), t = S.tiles[k];
     const wet = wetSource(S, x, y, S.now), sh = shadeSource(S, x, y);
-    const chips = [sh ? `${LIGHT_IC.shade} Shade` : `${LIGHT_IC.sun} Sun`, wet ? `${WATER_IC.thirsty} Wet` : `${WATER_IC.dry} Dry`];
+    const chips = [sh ? `${LIGHT_IC.shade} Shade` : `${LIGHT_IC.sun} Sun`, wet ? `${WATER_IC.thirsty} Wet` : parched(x) ? `${WATER_IC.dry} Dry hillside` : '🟫 Plain ground'];
     if (t.rich || t.richActive) chips.push('🟫 Rich soil');
     const nb = neighbors(S, x, y);
     const bees = nb.filter(n => n.t.crop && CROPS[n.t.crop].flowering).length;
@@ -1173,10 +1184,10 @@ if (typeof document !== 'undefined') (function UI() {
   // crop likes, marked against this tile: green when the tile suits it, red when it does not
   function prefIcons(c, k) {
     const [x, y] = k.split(',').map(Number);
-    const sh = !!shadeSource(S, x, y), wet = !!wetSource(S, x, y, S.now);
+    const sh = !!shadeSource(S, x, y), g = groundOf(S, x, y, S.now).kind;
     const out = [];
     if (c.light !== 'any') out.push(`<span class="pref ${(c.light === 'shade') === sh ? 'ok' : 'no'}">${LIGHT_IC[c.light]}</span>`);
-    if (c.water !== 'any') out.push(`<span class="pref ${(c.water === 'thirsty') === wet ? 'ok' : 'no'}">${WATER_IC[c.water]}</span>`);
+    if (c.water !== 'any') out.push(`<span class="pref ${g === 'plain' ? '' : (c.water === 'thirsty') === (g === 'wet') ? 'ok' : 'no'}">${WATER_IC[c.water]}</span>`);
     if (!out.length) out.push('<span class="pref ok">any</span>');
     return out.join('');
   }
@@ -1229,7 +1240,7 @@ if (typeof document !== 'undefined') (function UI() {
     }
     h += `</div><div class="row sub">${waterBtn(k)}${S.inv.well > 0 ? `<button class="btn ghost sm" data-act="placewell" data-key="${k}">${ART.well} Place well</button>` : ''}</div>`;
     if (info) {
-      h += `<div class="sec"><h4>Reading the list</h4><p style="font-size:14px;margin:0">Green icons mean this tile suits the crop, red means it does not. ★☆☆ is a normal harvest, ★★☆ is 1.5x, ★★★ is 2x. Neighbors change the stars: poppies bring bees, beans leave rich soil, garlic wards off penalties, trees cast shade.</p></div>`;
+      h += `<div class="sec"><h4>Reading the list</h4><p style="font-size:14px;margin:0">Green icons mean this tile suits the crop, red means it does not, plain means neither. ★☆☆ is a normal harvest, ★★☆ is 1.5x, ★★★ is 2x. Neighbors change the stars: poppies bring bees, beans leave rich soil, garlic wards off penalties, trees cast shade.</p></div>`;
       h += `<div class="sec"><h4>Tile</h4>${condLines(k)}</div>`;
       const locked = Object.values(CROPS).filter(c => level(S) < c.unlock).map(c => `${c.name} (renown ${c.unlock})`);
       if (locked.length) h += `<p class="muted" style="font-size:13px">Coming later: ${locked.join(', ')}.</p>`;
