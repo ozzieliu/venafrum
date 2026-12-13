@@ -1179,6 +1179,7 @@ const GLOSSARY = {
   venafrum: 'A hill town in Samnium on the Volturnus, famous across Rome for its olive oil.',
   volturnus: 'The river (and its god) that runs past Venafrum to the sea.',
   horreum: 'storehouse, granary',
+  macellum: 'the food market, where farmers sold their produce',
   lararium: 'household shrine of the lares',
   lares: 'the household gods who watch over home and fields',
   tabula: 'wax writing tablet',
@@ -1388,7 +1389,7 @@ if (typeof document !== 'undefined') (function UI() {
     'Lettuce takes 30 minutes. Your household gods can hurry it: tap the lettuce and make an offering at the lararium.',
     'Ripe! Tap the lettuce and harvest it.',
     'Marcus is waiting at the gate with his wax tablet. Deliver his two lettuces.',
-    'Your harvest also turned up an earthworm. Open the Forum, go to the Goods stall and sell it.',
+    'Your harvest also turned up an earthworm. Open the Forum: it opens at the macellum, the food market. Sell it there.',
     'Beans feed the soil. Plant fava beans on any tile: the next crops on and around that tile will grow richer.',
     'Last stop: peek into the Horreum, your storehouse. When it gets crowded you can enlarge it there.',
   ];
@@ -1608,9 +1609,9 @@ if (typeof document !== 'undefined') (function UI() {
     return `<button class="btn ghost sm" data-act="bucket" data-key="${k}" ${n ? '' : 'disabled'} title="${tip}">${ART.bucket} Water (${n}/${cap})</button>`;
   }
   function forumSheet() {
-    const tab = view.tab || 'seeds', M = S.market;
+    const tab = view.tab || 'goods', M = S.market;
     let h = `<h3>${ART.forum} The Forum</h3><div class="muted">New offers in ${fmt(M.nextRotate - S.now)} · ${M.rerolls} free reroll${M.rerolls === 1 ? '' : 's'} today</div>
-      <div class="seg">${[['seeds', 'Seed stall'], ['goods', 'Goods stall'], ['build', 'Builders']].map(([id, n]) => `<button class="${tab === id ? 'on' : ''}" data-act="ftab" data-tab="${id}">${n}</button>`).join('')}</div>`;
+      <div class="seg">${[['goods', 'Macellum'], ['seeds', 'Seed stall'], ['build', 'Builders']].map(([id, n]) => `<button class="${tab === id ? 'on' : ''}" data-act="ftab" data-tab="${id}">${n}</button>`).join('')}</div>`;
     const offer = (o, i, stall) => `<button class="item ${o.stock ? '' : 'dis'}" data-act="buyoffer" data-stall="${stall}" data-i="${i}" ${o.stock && S.coins >= o.price ? '' : 'disabled'}>
       <span class="ic">${art(o.id)}</span><span class="mid"><b>${o.qty > 1 ? o.qty + ' × ' : ''}${esc(ITEMS[o.id].name)}</b><small>${o.note === 'prize' ? 'A rare prize!' : o.note === 'rare' ? 'Rare stock' : o.note === 'bundle' ? 'Bundle, 20% off' : o.note === 'deal' ? 'Good deal' : 'Fresh stock'} · ${o.stock} left</small></span><span class="end">${coin(o.price)}</span></button>`;
     if (tab === 'seeds') {
@@ -1626,7 +1627,7 @@ if (typeof document !== 'undefined') (function UI() {
     } else if (tab === 'goods') {
       const goods = Object.entries(S.inv).filter(([id, q]) => ITEMS[id] && ITEMS[id].storable && ITEMS[id].kind !== 'omen' && q > 0);
       const need = orderNeeds(S);
-      h += `<div class="sec"><h4>Sell</h4><p class="muted" style="font-size:13px;margin:0 0 6px">The stalls pay base price. Visitors at your gate always pay more.</p><div class="list">${goods.map(([id, q]) => {
+      h += `<div class="sec"><h4>Sell your harvest</h4><p class="muted" style="font-size:13px;margin:0 0 6px">The macellum pays base price. Visitors at your gate always pay more.</p><div class="list">${goods.map(([id, q]) => {
         const it = ITEMS[id];
         return `<div class="item"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(it.name)} × ${q}</b><small>${it.value} as each${need[id] ? ' · a visitor wants ' + need[id] : ''}${it.kind === 'wildlife' ? ' · wanted by ' + wantedBy(id) : ''}</small></span>
           <span class="row"><button class="btn ghost sm ${S.tutorial === 4 ? 'hint' : ''}" data-act="sell" data-id="${id}" data-n="1">Sell 1 for ${coin(it.value)}</button>${q > 1 ? `<button class="btn sm" data-act="sell" data-id="${id}" data-n="${q}">All for ${coin(q * it.value)}</button>` : ''}</span></div>`;
@@ -1705,7 +1706,7 @@ if (typeof document !== 'undefined') (function UI() {
       case 'tile': openView({ mode: 'tile', key: d.key }); break;
       case 'plot': openView({ mode: 'plot', id: d.id }); break;
       case 'close': case 'sheet-bg': closeView(); break;
-      case 'forum': openView({ mode: 'forum', tab: S.tutorial === 4 ? 'goods' : 'seeds' }); break;
+      case 'forum': openView({ mode: 'forum', tab: 'goods' }); break;
       case 'store': openView({ mode: 'store' }); tut(6); break;
       case 'info': view.info = !view.info; break;
       case 'help': openView({ mode: 'help' }); break;
