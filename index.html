@@ -195,7 +195,7 @@ footer button{text-decoration:underline;color:var(--ink-l);min-height:36px;paddi
     <div id="slots"></div>
   </section>
 </main>
-<footer><button data-act="help">How to farm</button> · <button data-act="dbg-toggle">Debug</button></footer>
+<footer><button data-act="help">How to farm</button> · <button data-st="chronicle">Chronicle</button> · <button data-act="dbg-toggle">Debug</button></footer>
 <div id="sheet" class="sheet hidden" data-act="sheet-bg"><div class="sheetInner" id="sheetInner"><button class="close" data-act="close" aria-label="Close">✕</button><div id="sheetBody"></div></div></div>
 <div id="toasts"></div>
 <div id="debug" class="hidden"></div>
@@ -733,7 +733,8 @@ function fillOrder(S, i) {
   S.shrine = Math.min(CONFIG.shrine.capHours * HOUR, S.shrine + CONFIG.shrine.perOrderMinutes * MIN);
   S.stats.ordersFilled++;
   const V = CONFIG.visitors.types[o.visitor];
-  emit(`${V.name} thanks you: +${o.coins} as, +${o.renown} renown${Object.keys(ex).length ? ', plus ' + Object.entries(ex).map(([id, n]) => n + ' ' + ITEMS[id].name.toLowerCase()).join(', ') : ''}.`, 'good');
+  emit(`${o.name || V.name} thanks you: +${o.coins} as, +${o.renown} renown${Object.keys(ex).length ? ', plus ' + Object.entries(ex).map(([id, n]) => n + ' ' + ITEMS[id].name.toLowerCase()).join(', ') : ''}.`, 'good');
+  if (o.story && typeof STORY !== 'undefined') STORY.onFill(S, o); // story.js: sealed story tablets
   slot.order = null;
   slot.next = S.now + CONFIG.visitors.arrivalMinutes * MIN + (rand(S) * 2 - 1) * CONFIG.visitors.arrivalJitterMinutes * MIN;
   return ok();
@@ -1112,8 +1113,8 @@ if (typeof document !== 'undefined') (function UI() {
       let all = true;
       const lines = o.lines.map(l => { const have = S.inv[l.id] || 0, okk = have >= l.qty; if (!okk) all = false; return `<li class="${okk ? 'ok' : 'no'}"><span>${art(l.id)} ${esc(ITEMS[l.id].name)}</span><span>${Math.min(have, l.qty)}/${l.qty}</span></li>`; }).join('');
       const ex = Object.entries(o.extras || {}).map(([id, n]) => `${art(id)}${n > 1 ? '×' + n : ''}`).join(' ');
-      return `<div class="tablet"><div class="wax">
-        <div class="who"><span class="av">${ART[o.visitor]}</span><div><b>${esc(V.name)}</b><small>${esc(V.title)}</small></div></div>
+      return `<div class="tablet${o.story ? ' sealed' : ''}"><div class="wax">
+        <div class="who"><span class="av">${ART[o.visitor]}</span><div><b>${esc(o.name || V.name)}</b><small>${esc(o.title || V.title)}</small></div></div>
         <div class="say">“${esc(o.say)}”</div>
         <ul>${lines}</ul>
         <div class="rew">${coin(o.coins)} as · ${ART.renown} +${o.renown} ${ex}</div>
@@ -1409,5 +1410,6 @@ if (typeof document !== 'undefined') (function UI() {
   Object.assign(window, { venafrum: { get state() { return S; }, CONFIG, ITEMS, ART, simulate, act, botSession, level, storeUsed, storeCap, render: renderAll, setMult: m => { MULT = m; } } });
 })();
 </script>
+<script src="story.js"></script>
 </body>
 </html>
