@@ -83,7 +83,9 @@ h2{font-size:15px;letter-spacing:2px;text-transform:uppercase;color:var(--terra-
 .pbar i.proj{background:rgba(255,255,255,.25)}
 .pbar i.t1{background:var(--olive-l)} .pbar i.t2{background:#ffd34d}
 .pbar s{position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff8e0}
-.tile .tick{position:absolute;top:3px;left:4px;font-size:10px;color:#fff6e0;z-index:2;text-shadow:0 1px 1px #000}
+.tile .tick{position:absolute;bottom:11px;left:5px;font-size:10px;color:#fff6e0;z-index:2;text-shadow:0 1px 1px #000}
+.tile .tint{position:absolute;inset:0;border-radius:7px;box-shadow:inset 0 0 0 3px var(--tint),inset 0 0 14px color-mix(in srgb,var(--tint) 45%,transparent);pointer-events:none;z-index:1}
+.tile .cropmark{font-size:calc(var(--tile)*.24);top:3px;right:3px;background:rgba(255,250,240,.85);border-radius:50%;width:calc(var(--tile)*.34);height:calc(var(--tile)*.34);display:flex;align-items:center;justify-content:center}
 .tile .badge{position:absolute;top:2px;right:3px;font-size:11px;z-index:2}
 .river{background:linear-gradient(90deg,var(--river-d),var(--river),var(--river-d));border-radius:3px}
 .river::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 9px,rgba(255,255,255,.18) 9px 11px)}
@@ -332,6 +334,9 @@ const ART = {
   bucket: '🪣', well: '⛲', shrine: '🏛️', forum: '🏺', store: '🧺', renown: '🏅', coin: '<i class="coin"></i>',
   trader: '🧔', healer: '👵', legionary: '🛡️', temple: '🕯️', garland: '💐', steward: '📜',
   seed: '🌰', sapling: '🌱',
+  // each crop's tint frames its tile, so beds read at a glance even while everything is a sprout
+  tint: { lettuce: '#c6ea5c', mint: '#2fb39a', fava: '#4a6f1c', poppy: '#e2453a', cabbage: '#8cc7d6', garlic: '#f4ecdc',
+          emmer: '#e9bb3f', cucumber: '#1f7a3a', fig: '#8a4fa0', olive: '#c3cc6a' },
   gate: '🚪', hut: '🛖', lararium: '🏛️', horreum: '🧺', pines: '🌲', hills: '⛰️', sign: '🪧',
 };
 function art(id) {
@@ -1076,7 +1081,8 @@ if (typeof document !== 'undefined') (function UI() {
         const c = CROPS[t.crop];
         const a = t.old ? ART.oldOlive : c.type === 'tree' ? (ripe ? ART[t.crop] : ART['tree_' + t.crop]) : ART[t.crop];
         const stage = ripe ? '' : t.ticks < N / 3 ? 'sprout' : 'grow';
-        inner = `<span class="art ${stage}">${stage === 'sprout' ? ART.sprout : a}</span>${pbar(S, k, t, 'pbar')}`;
+        inner = `<span class="tint" style="--tint:${ART.tint[t.crop] || '#fff'}"></span><span class="art ${stage}">${stage === 'sprout' ? ART.sprout : a}</span>${pbar(S, k, t, 'pbar')}`;
+        if (stage && !t.old) inner += `<span class="badge cropmark">${ART[t.crop]}</span>`;
         if (!ripe) inner += `<span class="tick">${fmt(remainingMs(S, t))}</span>`;
         if (t.old) inner += '<span class="badge" title="Old olive tree">★</span>';
       }
