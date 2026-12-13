@@ -269,6 +269,11 @@ h2,.sec h4,.sheetInner h3{font-family:var(--font-carved);letter-spacing:.1em}
 .scrollBox .who small{font-style:italic;opacity:.8}
 .scrollBox h3{font-family:var(--font-carved);text-align:center;letter-spacing:.12em;margin:0 0 10px;font-size:18px;color:#6b3a16}
 .scrollBox p{margin:0 0 8px;font-size:16px;line-height:1.45}
+.scrollBox .sline{display:grid;grid-template-columns:34px 1fr;column-gap:8px;align-items:start;margin-top:8px}
+.scrollBox .sline.cont{margin-top:0}
+.scrollBox .sline .sav{grid-row:span 2;font-size:28px;line-height:1;text-align:center}
+.scrollBox .sline .sspk{font-family:var(--font-carved);letter-spacing:.05em;font-size:14px;color:#6b3a16}
+.scrollBox .sline p{grid-column:2}
 .scrollBox .row{justify-content:flex-end;margin-top:10px}
 
 /* ---- toasts as messenger scrolls ---- */
@@ -1128,7 +1133,7 @@ function simulate(days = 3, opts = {}) {
    Pure helpers (work in node too): toRoman, romanDate, GLOSSARY.
    DOM pieces (browser only): RUX.scroll(scene), RUX.proclaim(text),
    glossary popovers (also for story markup <i class="la" data-gloss="..">), Roman date toggle. Other roles may call:
-     RUX.scroll({ title, speaker, role, avatar, lines: [..], button }) -> Promise
+     RUX.scroll({ title, speaker, role, avatar, lines: [str | {speaker, avatar, text}], button }) -> Promise
      RUX.proclaim(text)            level-up notice "posted in the forum"
      GLOSSARY.word = 'meaning'     add a Latin word; it gets a dotted underline everywhere
    ===================================================================== */
@@ -1266,12 +1271,20 @@ const RUX = (typeof document === 'undefined') ? null : (function RomanUX() {
   }
   function push(html) { return new Promise(resolve => { queue.push({ html, resolve }); next(); }); }
 
-  // A story scene on a papyrus scroll. lines: array of strings (plain text, Latin words auto-glossed).
+  // A story scene on a papyrus scroll. lines: strings (plain text, Latin words auto-glossed), or
+  // { speaker, avatar, text } for scenes with several speakers. Consecutive lines by the same speaker share one label.
+  let lastSpk = null;
+  function line(l, i) {
+    if (i === 0) lastSpk = null;
+    if (typeof l === 'string') { lastSpk = null; return `<p>${escH(l)}</p>`; }
+    const same = l.speaker && l.speaker === lastSpk; lastSpk = l.speaker || null;
+    return `<div class="sline${same ? ' cont' : ''}">${l.speaker && !same ? `<span class="sav">${l.avatar || ''}</span><b class="sspk">${escH(l.speaker)}</b>` : ''}<p>${escH(l.text || '')}</p></div>`;
+  }
   function scroll(sc) {
     const who = sc.speaker ? `<div class="who"><span class="av">${sc.avatar || ''}</span><div><b>${escH(sc.speaker)}</b>${sc.role ? `<small>${escH(sc.role)}</small>` : ''}</div></div>` : '';
     return push(`<div class="scrollBox papyrus papyrus-rolled" role="dialog" aria-modal="true">
       ${sc.title ? `<h3>${escH(sc.title)}</h3>` : ''}${who}
-      ${(sc.lines || []).map(l => `<p>${escH(l)}</p>`).join('')}
+      ${(sc.lines || []).map(line).join('')}
       <div class="row"><button class="btn" data-rux="ok">${escH(sc.button || 'Continue')}</button></div></div>`);
   }
   // Level-up proclamation. Accepts the engine's level-up message and lays it out as a notice.
