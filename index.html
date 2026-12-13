@@ -2029,6 +2029,41 @@ const STORY_DATA = {
     ],
   },
 
+  /* ---- milestones: a short scroll and a small gift, once per farm ----
+     check(S) says when it has happened. gift may include coins. */
+  milestones: [
+    { id: 'omen', title: 'A sign from the gods', check: S => S.stats.omens > 0, gift: { bucket: 1 }, lines: [
+        ['tullia', 'An omen, in your own field! The {augures|priests who read signs} in Rome would be jealous.'],
+        ['n', 'Offer it at the lararium for a favorable hour, or keep it for a visitor who asks.'] ] },
+    { id: 'triple', title: 'A perfect harvest', check: S => S.stats.tierCounts[2] > 0, gift: { bucket: 2 }, lines: [
+        ['marcus', 'Three stars! People will ask at my stall whose bed that came from.'],
+        ['n', 'Good soil, good neighbors, good harvest. Your uncle would have nodded, said nothing, and smiled.'] ] },
+    { id: 'full', title: 'A full horreum', check: S => storeUsed(S) >= storeCap(S), gift: { coins: 20 }, lines: [
+        ['gaius', 'Every corner of the storehouse is full. In the legion we called that a good winter.'],
+        ['n', 'Sell at the Forum or enlarge the horreum to make room.'] ] },
+    { id: 'olive', title: 'The first olives', check: S => (S.inv.olive || 0) > 0, gift: { sapling_olive: 1 }, lines: [
+        ['aurelia', 'Your first olives! Do not bite one raw. They are bitter until they are cured in brine.'],
+        ['n', 'Cured or pressed, the olives of Venafrum were famous across Italy. Pliny himself praised the oil.'] ] },
+  ],
+
+  /* ---- happenings: at most one per check-in, always kind ----
+     chance per check-in, and at least gapHours of game time between two. */
+  happenings: {
+    chance: 0.4, gapHours: 3,
+    list: [
+      { id: 'rain', weight: 3, rainHours: 2, text: 'A passing shower rolls down from the Matese hills. Every bed is wet for the next two hours.' },
+      { id: 'peddler', weight: 2, text: 'A peddler with a donkey stops at your gate and trades you {gift} for a cup of water.' },
+      { id: 'coin', weight: 2, text: 'Your hoe turns up an old bronze coin from the days of the Republic. Marcus buys it for {coins} as.' },
+      { id: 'swallows', weight: 1, favorMinutes: 30, text: 'Swallows are back over the river. A good sign: a favorable half hour on every tile.' },
+      { id: 'neighbor', weight: 3, texts: [
+          'Publius leans on the fence: "Your uncle once chased a goat across the river. In his armor. The goat won."',
+          'Flavia waves from the road with an armful of myrtle. "Another wedding! Venafrum is in love this year."',
+          'Old Gaius sits on your wall and whittles a little wooden legionary. "For the grandchildren I keep meaning to have."',
+          'Aurelia stops to rest. "Plant mint by the door," she says. "It keeps the flies away and the gossip in."',
+          'A boy from town runs past with a hoop and a stick, and the whole lane laughs at nothing.' ] },
+    ],
+  },
+
   festivalOrder: { mult: 1.6, renownBase: 10, renownPerLevel: 4 },
   storyOrderMult: 1.6,
 };
@@ -2149,7 +2184,42 @@ const STORY = (() => {
       const s = inSlot(S, p.id); if (s) { s.order = null; s.next = S.now + CONFIG.visitors.arrivalMinutes * MIN; }
       return false;
     });
+    milestones(S);
     placeOrders(S);
+  }
+
+  /* ---- milestones (observed, no engine hooks) ---- */
+  function milestones(S) {
+    const st = state(S);
+    if (!st.ms) { st.ms = {}; for (const m of D.milestones) if (safe(m.check, S)) st.ms[m.id] = 1; return; } // old saves: no flood of firsts
+    if (S.tutorial < 3) return;
+    for (const m of D.milestones) if (!st.ms[m.id] && safe(m.check, S)) { st.ms[m.id] = 1; queueScene(S, 'ms:' + m.id); }
+  }
+  function safe(f, S) { try { return !!f(S); } catch (e) { return false; } }
+
+  /* ---- happenings: called once per check-in by the UI ---- */
+  function happen(S, force) {
+    const st = state(S), H = D.happenings;
+    if (!force && (S.tutorial < 3 || S.now - (st.lastHap || 0) < H.gapHours * HOUR || Math.random() >= H.chance)) return null;
+    let list = H.list.filter(h => h.id !== 'rain' || !(S.rainUntil > S.now));
+    if (typeof force === 'string') list = list.filter(h => h.id === force);
+    if (!list.length) return null;
+    const tot = list.reduce((a, h) => a + h.weight, 0); let r = Math.random() * tot, h = list[list.length - 1];
+    for (const x of list) if ((r -= x.weight) < 0) { h = x; break; }
+    let text = h.text;
+    if (h.id === 'rain') S.rainUntil = S.now + h.rainHours * HOUR;
+    else if (h.id === 'peddler') {
+      const rare = Object.keys(CROPS).filter(id => CROPS[id].rare && itemUnlocked(S, id));
+      const plainC = Object.keys(CROPS).filter(id => !CROPS[id].rare && itemUnlocked(S, id));
+      const id = rare.length ? seedId(rare[Math.floor(Math.random() * rare.length)]) : seedId(plainC[Math.floor(Math.random() * plainC.length)]);
+      const n = rare.length ? 1 : 3;
+      addInv(S, id, n); text = text.replace('{gift}', (n === 1 ? 'one ' : n + ' ') + itemName(id) + (n > 1 ? 's' : ''));
+    } else if (h.id === 'coin') { const c = 10 + 5 * level(S); gainCoins(S, c, 'market'); text = text.replace('{coins}', c); }
+    else if (h.id === 'swallows') S.favorableUntil = Math.max(S.now, S.favorableUntil) + h.favorMinutes * MIN;
+    else if (h.texts) text = h.texts[Math.floor(Math.random() * h.texts.length)];
+    st.lastHap = S.now;
+    emit(plain(text), 'omen');
+    return h.id;
   }
 
   // Hook from fillOrder() in index.html.
@@ -2163,11 +2233,15 @@ const STORY = (() => {
 
   function giveItems(S, items) {
     const got = [];
-    for (const [id, n] of Object.entries(items || {})) if (ITEMS[id]) { addInv(S, id, n); got.push(n + ' ' + itemName(id)); }
+    for (const [id, n] of Object.entries(items || {})) {
+      if (id === 'coins') { gainCoins(S, n, 'market'); got.push(n + ' as'); }
+      else if (ITEMS[id]) { addInv(S, id, n); got.push(n + ' ' + itemName(id)); }
+    }
     if (got.length) emit('Received ' + got.join(', ') + '.', 'good');
   }
   function sceneOf(S, q) {
     if (q.id.startsWith('ch')) { const n = +q.id.slice(2), ch = D.chapters[n]; return { kicker: 'Caput ' + roman(n), title: ch.title, lines: ch.lines, gift: ch.gift }; }
+    if (q.id.startsWith('ms:')) { const m = D.milestones.find(x => 'ms:' + x.id === q.id); return { kicker: 'Primum', title: m.title, lines: m.lines, gift: m.gift }; }
     const f = D.festivals.find(x => x.id === q.fest);
     const g = (f.gifts || []).filter(x => level(S) >= x.level).pop();
     return { kicker: 'Feriae · ' + f.god, title: f.name, lines: f.lines, gift: g && g.items };
@@ -2327,6 +2401,11 @@ i.la{text-decoration:underline dotted;cursor:help}
 
     setInterval(tick, 500);
     tick();
+    // One happening per check-in: on opening the game, and on coming back after 20+ minutes away.
+    const checkIn = () => { const S = game(); if (S && happen(S)) commit(); };
+    setTimeout(checkIn, 1500);
+    let hiddenAt = 0;
+    document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (hiddenAt && Date.now() - hiddenAt > 20 * MIN) setTimeout(checkIn, 1500); });
   }
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ui); else ui();
@@ -2334,7 +2413,7 @@ i.la{text-decoration:underline dotted;cursor:help}
 
   return {
     DATA: D, step, onFill, festivalAt, donate, donations, state,
-    debug: { festival(id) { forced = id || null; }, replay(S) { S.story = null; } },
+    happen, debug: { festival(id) { forced = id || null; }, happen(S, id) { return happen(S, id || true); }, replay(S) { S.story = null; } },
   };
 })();
 if (typeof window !== 'undefined') window.STORY = STORY;
