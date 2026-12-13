@@ -2530,7 +2530,7 @@ function bed(parts, n, span, seed, fn) {
 
 /* ---------- palette ---------- */
 const C = {
-  grass: '#8f9a4e', grass2: '#7d8a43', grassE: '#87944a', earth: '#d3bd8f', soilDry: '#9a7650', soilWet: '#5e4a3a', soilRich: '#3d2a18',
+  grass: '#8f9a4e', grass2: '#7d8a43', grassE: '#87944a', parched: '#c4a45e', soilParched: '#b48a52', earth: '#d3bd8f', soilDry: '#9a7650', soilWet: '#5e4a3a', soilRich: '#3d2a18',
   soilSide: '#6f5236', cliff: '#7a5c3e', cliff2: '#664a31', stone: '#bdb3a0', stone2: '#9c917e', plaster: '#efe4cc', plaster2: '#d9c7a6',
   terra: '#b4552d', terra2: '#963f1f', wood: '#8a5a32', wood2: '#6b4426', thatch: '#c8a063', cypress: '#2f4a2a', cypress2: '#3d5c34',
   pine: '#4f6b35', trunk: '#5b3d26', water: '#5f9bb0', hill: '#8a9758', hill2: '#a2aa6d', mountain: '#94a3a8',
@@ -2591,6 +2591,14 @@ const BUILD = {
     P(L, box(), C.wood, [0, .2, .325], [.2, .28, .02]);
     roofGable(L, 0, .51, 0, .9, .78, .22, C.terra);
     P(L, cyl(7), C.thatch, [.36, .1, .4], [.09, .2, .09]); P(L, cyl(7), C.thatch, [.2, .07, .45], [.07, .14, .07]);
+    return L; },
+  forum: () => { const L = []; // a market stall: counter, posts and a striped awning, with amphorae
+    P(L, box(), C.stone2, [0, .04, 0], [.8, .08, .6]);
+    P(L, box(), C.wood, [0, .17, .12], [.66, .18, .14]);
+    for (const x of [-.32, .32]) for (const z of [-.2, .2]) P(L, box(), C.wood2, [x, .3, z], [.04, .5, .04]);
+    for (let i = 0; i < 6; i++) P(L, box(), i % 2 ? '#f1dfae' : C.terra, [-.3 + i * .12, .56, 0], [.12, .03, .56], [.18, 0, 0]);
+    P(L, cyl(6), C.terra2, [-.2, .3, .1], [.05, .1, .05]); P(L, ico(0), '#c6ea5c', [0, .29, .12], .05); P(L, ico(0), '#e2453a', [.14, .29, .1], .04);
+    P(L, cyl(6), C.terra2, [.3, .1, -.3], [.07, .2, .07]); P(L, cyl(6), C.terra, [.18, .08, -.32], [.06, .16, .06]);
     return L; },
   pines: () => { const L = []; umbrellaPine(L, -.15, .05, 1); umbrellaPine(L, .22, -.2, .8); return L; },
   hills: () => { const L = [];
@@ -2780,7 +2788,16 @@ function buildWorld() {
   const west = G.riverX - ox - .5, east = west + 1;
   const x0 = -ox - .5 - mx, x1 = ox + .5 + mx, z0 = -oz - .5 - mzN, z1 = oz + .5 + mzS, D = .7;
   P(static_, box(), C.grass, [(x0 + west) / 2, -.04, (z0 + z1) / 2], [west - x0, .08, z1 - z0]);
-  P(static_, box(), C.grassE, [(east + x1) / 2, -.04, (z0 + z1) / 2], [x1 - east, .08, z1 - z0]);
+  // east bank: a green riverside strip, then the sun-baked hillside (parched(x) in the rules)
+  const dryX = (typeof window.parched === 'function') ? (() => { for (let x = G.riverX + 1; x < W; x++) if (window.parched(x)) return x; return W; })() : G.riverX + 2;
+  const dryEdge = Math.min(x1, dryX - ox - .5);
+  P(static_, box(), C.grassE, [(east + dryEdge) / 2, -.04, (z0 + z1) / 2], [dryEdge - east, .08, z1 - z0]);
+  if (dryEdge < x1) {
+    P(static_, box(), C.parched, [(dryEdge + x1) / 2, -.04, (z0 + z1) / 2], [x1 - dryEdge, .08, z1 - z0]);
+    const pr = rng(23); // dry scrub and stones on the hillside
+    for (let k = 0; k < 18; k++) { const x = dryEdge + .1 + pr() * (x1 - dryEdge - .2), z = z0 + .3 + pr() * (z1 - z0 - .4);
+      if (pr() < .5) P(static_, dod(), C.stone, [x, .02, z], [.06 + pr() * .05, .04, .06]); else P(static_, ico(0), '#9a8f4a', [x, .03, z], [.07, .05, .07]); }
+  }
   P(static_, box(), C.cliff, [(x0 + west) / 2, -.08 - D / 2, (z0 + z1) / 2], [west - x0, D, z1 - z0]);
   P(static_, box(), C.cliff, [(east + x1) / 2, -.08 - D / 2, (z0 + z1) / 2], [x1 - east, D, z1 - z0]);
   P(static_, box(), C.cliff2, [(west + east) / 2, -.3 - (D - .22) / 2, (z0 + z1) / 2], [1, D - .22, z1 - z0]);
@@ -2865,12 +2882,12 @@ function buildWorld() {
     if (kind === 'sign') d.cost = (el.textContent || '').trim();
     if (kind === 'tile') {
       const t = V.state.tiles[el.dataset.key] || {}, N = CONFIG.ticksPerCrop;
-      Object.assign(d, { key: el.dataset.key, wet: c.contains('wet'), shade: c.contains('shade'), rich: c.contains('rich'), mosaic: c.contains('mosaic'), well: !!t.well,
+      Object.assign(d, { key: el.dataset.key, parched: typeof window.parched === 'function' ? !!window.parched(x) : x > G.riverX + 1, wet: c.contains('wet'), shade: c.contains('shade'), rich: c.contains('rich'), mosaic: c.contains('mosaic'), well: !!t.well,
         crop: t.crop || null, old: !!t.old, ripe: !!t.crop && t.ticks >= N, stage: !t.crop ? -1 : t.ticks >= N ? 2 : t.ticks < N / 3 ? 0 : 1 });
       const pb = el.querySelector('.pbar'), tk = el.querySelector('.tick');
       d.lab = (pb ? pb.outerHTML : '') + (tk ? `<span>${tk.textContent}</span>` : '');
     }
-    d.sig = [kind, d.hill, d.id, d.wet, d.shade, d.rich, d.mosaic, d.well, d.crop, d.stage, d.old, d.sel, d.hint].join('|');
+    d.sig = [kind, d.hill, d.id, d.parched, d.wet, d.shade, d.rich, d.mosaic, d.well, d.crop, d.stage, d.old, d.sel, d.hint].join('|');
     return d;
   }
 
@@ -2886,7 +2903,7 @@ function buildWorld() {
       case 'sign': add(tuftGeo[v], mat, { cast: false }); add(model('b:sign', BUILD.sign), mat, { ry: -.3 }); break;
       case 'land': add(tuftGeo[v], mat, { cast: false }); break;
       case 'tile': {
-        const soil = d.wet ? C.soilWet : C.soilDry;
+        const soil = d.wet ? C.soilWet : d.parched ? C.soilParched : C.soilDry;
         add(bedGeo, d.mosaic ? mosaicMat : soilMat(soil), { cast: false });
         if (!d.mosaic) add(furrowGeo, furrowMat(soil), { cast: false });
         if (d.rich) add(richGeo, richMat, { cast: false });
@@ -2951,7 +2968,7 @@ function buildWorld() {
         if (old.crop && old.ripe && !d.crop) { burst(i, old.crop); lastHarvest = i; }
       }
       const built = buildCell(d); scene.add(built.group);
-      cells[i] = Object.assign(built, { sig: d.sig, x: d.x, y: d.y, crop: d.crop, ripe: d.ripe, lab: labelFor(d), phase: (d.x * 1.7 + d.y * 2.3) });
+      cells[i] = Object.assign(built, { sig: d.sig, kind: d.kind, scenic: d.scenic, x: d.x, y: d.y, crop: d.crop, ripe: d.ripe, lab: labelFor(d), phase: (d.x * 1.7 + d.y * 2.3) });
     }
     // wildlife and omens found: show the critter for a moment
     const inv = V.state.inv || {};
@@ -2960,7 +2977,7 @@ function buildWorld() {
       if (it && (it.kind === 'wildlife' || it.kind === 'omen') && q > (lastInv[id] || 0) && synced) critter(id, lastHarvest);
     }
     lastInv = Object.assign({}, inv); synced = true;
-    placeLabels(); dirty = true;
+    reframe(); placeLabels(); dirty = true;
   }
   let synced = false;
 
@@ -3032,18 +3049,47 @@ function buildWorld() {
   const lampGlow = new THREE.Mesh(new THREE.CircleGeometry(.5, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffb060', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
   lampGlow.position.copy(lamp.position).setY(.02); scene.add(lampGlow);
 
-  /* ----- camera: fixed tilted diorama, north up ----- */
+  /* ----- camera: fixed tilted diorama, north up ------------------------
+     It frames the land you farm (plus the yard, the river and any plot for
+     sale) with a small margin, and glides wider as new plots unlock. */
+  const tilt = 60 * Math.PI / 180;
+  const cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), goalPos: new THREE.Vector3(), goalLook: new THREE.Vector3(), key: '', snap: true };
+  function focusBox() {
+    let a = W, b = -1, c = H, d = -1;
+    cells.forEach(cl => { if (!cl || !(cl.kind === 'tile' || cl.kind === 'sign' || (cl.kind === 'yard' && !cl.scenic))) return;
+      a = Math.min(a, cl.x); b = Math.max(b, cl.x); c = Math.min(c, cl.y); d = Math.max(d, cl.y); });
+    if (b < 0) return [x0, x1, z0, z1];
+    a = Math.min(a, G.riverX); b = Math.max(b, G.riverX); // the river is always in view
+    return [a - ox - .5 - .3, b - ox + .5 + .3, c - oz - .5 - .75, d - oz + .5 + .3];
+  }
+  function fit(force) {
+    const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
+    const [bx0, bx1, bz0, bz1] = focusBox(), key = [bx0, bx1, bz0, bz1, w, h].join();
+    if (key === cam.key && !force) return; cam.key = key;
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    const cx = (bx0 + bx1) / 2, cz = (bz0 + bz1) / 2, corners = [[bx0, 0, bz0], [bx1, 0, bz0], [bx0, 0, bz1], [bx1, 0, bz1], [bx0, .6, bz0 + .5], [bx1, .6, bz0 + .5]];
+    for (let dist = 3; dist < 60; dist += .1) {
+      camera.position.set(cx, Math.sin(tilt) * dist, cz + Math.cos(tilt) * dist); camera.lookAt(cx, 0, cz); camera.updateMatrixWorld();
+      if (corners.every(([x, y, z]) => { _v.set(x, y, z).project(camera); return Math.abs(_v.x) < .98 && Math.abs(_v.y) < .98; })) break;
+    }
+    cam.goalPos.copy(camera.position); cam.goalLook.set(cx, 0, cz);
+    if (cam.snap || reduceMotion || !synced) { cam.pos.copy(cam.goalPos); cam.look.copy(cam.goalLook); if (synced) cam.snap = false; }
+    camera.position.copy(cam.pos); camera.lookAt(cam.look); camera.updateMatrixWorld();
+    moving = true; dirty = true;
+  }
+  let moving = false;
+  function stepCamera(dt) {
+    if (!moving) return;
+    const k = 1 - Math.exp(-dt * 4);
+    cam.pos.lerp(cam.goalPos, k); cam.look.lerp(cam.goalLook, k);
+    if (cam.pos.distanceToSquared(cam.goalPos) < 1e-5) { cam.pos.copy(cam.goalPos); cam.look.copy(cam.goalLook); moving = false; }
+    camera.position.copy(cam.pos); camera.lookAt(cam.look); camera.updateMatrixWorld();
+    placeLabels(); dirty = true;
+  }
+  const reframe = () => fit(false);
   function resize() {
     const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
-    renderer.setSize(w, h, false); camera.aspect = w / h;
-    // fit the whole block: move the camera back until every top corner is on screen
-    const tilt = 60 * Math.PI / 180, cz = (z0 + z1) / 2 + .1, corners = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]];
-    camera.updateProjectionMatrix();
-    for (let dist = 6; dist < 60; dist += .25) {
-      camera.position.set(0, Math.sin(tilt) * dist, cz + Math.cos(tilt) * dist); camera.lookAt(0, -.1, cz); camera.updateMatrixWorld();
-      if (corners.every(([x, z]) => { _v.set(x, 0, z).project(camera); return Math.abs(_v.x) < .99 && Math.abs(_v.y) < .98; })) break;
-    }
-    placeLabels(); dirty = true;
+    renderer.setSize(w, h, false); cam.snap = true; fit(true); placeLabels(); dirty = true;
   }
   const ro = new ResizeObserver(resize); ro.observe(host);
 
@@ -3068,7 +3114,7 @@ function buildWorld() {
   function frame(now) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(.1, (now - last) / 1000);
-    if (now - last < 32 && !fx.length) return; // ~30 fps is plenty for swaying crops
+    if (now - last < 32 && !fx.length && !moving) return; // ~30 fps is plenty for swaying crops
     last = now;
     const t = (now - clock0) / 1000;
     if (!reduceMotion) {
@@ -3082,6 +3128,7 @@ function buildWorld() {
       if (c && c.glow) { c.glow.material.opacity = .12 + Math.sin(t * 3 + c.phase) * .07; dirty = true; }
       if (c && c.hint) { c.hint.material.opacity = .5 + Math.sin(t * 5) * .5; dirty = true; }
     }
+    stepCamera(dt);
     if (fx.length) { stepFx(dt); dirty = true; }
     if (dirty) { renderer.render(scene, camera); dirty = false; }
   }
@@ -3095,6 +3142,7 @@ function buildWorld() {
     setHour(h) { pinnedHour = h; applyLight(); renderer.render(scene, camera); },
     render() { sync(); renderer.render(scene, camera); },
     get cells() { return cells; },
+    snapCamera() { cam.snap = true; fit(true); renderer.render(scene, camera); },
   };
 }
 
