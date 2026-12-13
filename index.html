@@ -1,0 +1,1285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#b4552d">
+<title>Venafrum</title>
+<style>
+:root{
+  --plaster:#f2e9d8; --plaster2:#e7d9bf; --plaster3:#d9c7a6;
+  --terra:#b4552d; --terra-d:#8a3c1e; --terra-l:#d9825a;
+  --olive:#6b7a35; --olive-d:#4b5824; --olive-l:#a3ad6a;
+  --wicker:#c8a063; --wicker-d:#9c7840;
+  --ink:#3a2c20; --ink-l:#6b5a48;
+  --bronze:#a46b2a; --bronze-l:#d49a52;
+  --wax:#3b2d21; --wax-t:#f1dfae; --wood:#8a5a32;
+  --soil:#8d6b47; --soil-d:#6f5236; --river:#6f9ba5; --river-d:#4f7a85;
+  --tile:min(64px, calc((100vw - 72px) / 7));
+  --r:10px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--plaster);color:var(--ink);font:16px/1.35 Georgia,"Times New Roman",serif;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;touch-action:manipulation}
+.btn{background:var(--terra);color:#fff8ec;border-radius:8px;padding:10px 14px;min-height:44px;font-weight:bold;box-shadow:0 2px 0 var(--terra-d)}
+.btn:disabled{background:var(--plaster3);color:var(--ink-l);box-shadow:none;cursor:default}
+.btn.alt{background:var(--olive);box-shadow:0 2px 0 var(--olive-d)}
+.btn.ghost{background:var(--plaster2);color:var(--ink);box-shadow:0 2px 0 var(--plaster3)}
+.btn.sm{padding:6px 10px;min-height:38px;font-size:14px}
+.muted{color:var(--ink-l)}
+.coin{display:inline-block;width:.9em;height:.9em;border-radius:50%;background:radial-gradient(circle at 35% 35%,var(--bronze-l),var(--bronze) 60%,#6f4415);vertical-align:-.1em;box-shadow:0 0 0 1px #6f4415 inset}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+/* ledger header */
+#top{position:sticky;top:0;z-index:5;background:linear-gradient(var(--plaster2),var(--plaster));border-bottom:3px solid var(--terra);padding:8px 12px 6px}
+#top .title{display:flex;align-items:baseline;gap:10px;justify-content:space-between}
+#top h1{margin:0;font-size:22px;letter-spacing:2px;color:var(--terra-d);font-variant:small-caps}
+#top .tier{font-style:italic;color:var(--olive-d);font-size:14px}
+.ledger{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
+.stat{background:#fffaf0;border:1px solid var(--plaster3);border-radius:8px;padding:4px 8px;min-width:0}
+.stat b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat small{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--ink-l)}
+.meter{height:5px;background:var(--plaster2);border-radius:3px;overflow:hidden;margin-top:2px}
+.meter i{display:block;height:100%;background:var(--olive)}
+.meter.full i{background:var(--terra)}
+.actions{display:flex;gap:6px;margin-top:6px}
+.actions .btn{flex:1}
+.chip{display:inline-block;background:var(--wicker);color:var(--ink);border-radius:20px;padding:1px 8px;font-size:12px;margin-left:6px}
+
+/* layout */
+main{display:grid;gap:14px;padding:12px;max-width:1100px;margin:0 auto}
+@media(min-width:900px){
+  main{grid-template-columns:minmax(0,1fr) 330px;align-items:start}
+  :root{--tile:min(84px,calc((100vw - 420px)/7))}
+  .ledger{grid-template-columns:repeat(4,minmax(0,170px))}
+  .actions{max-width:520px}
+}
+h2{font-size:15px;letter-spacing:2px;text-transform:uppercase;color:var(--terra-d);margin:0 0 8px}
+
+/* banner */
+#banner:empty{display:none}
+.banner{background:#fffaf0;border:2px dashed var(--wicker-d);border-radius:var(--r);padding:10px 12px;margin-bottom:10px}
+.banner .row{justify-content:space-between;margin-top:6px}
+
+/* field */
+#field{display:grid;grid-template-columns:repeat(7,var(--tile));grid-auto-rows:var(--tile);gap:3px;justify-content:center;padding:10px;border-radius:14px;background:linear-gradient(135deg,#c9b98f,#b9a97c);box-shadow:inset 0 0 0 3px var(--wicker-d)}
+.cell{position:relative;border-radius:7px;display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none}
+.tile{background:var(--soil);box-shadow:inset 0 -3px 0 var(--soil-d);cursor:pointer}
+.tile.rich{background:radial-gradient(circle at 20% 30%,#3d2a18 2px,transparent 3px),radial-gradient(circle at 70% 60%,#3d2a18 2px,transparent 3px),radial-gradient(circle at 45% 80%,#3d2a18 1.5px,transparent 2.5px),var(--soil)}
+.tile.wet{box-shadow:inset 0 -5px 0 var(--river-d),inset 0 0 0 2px rgba(111,155,165,.7)}
+.tile.wet::before{content:"";position:absolute;inset:0;background:rgba(80,120,135,.22);pointer-events:none}
+.tile.shade::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(30,30,20,.22) 0 5px,rgba(30,30,20,.08) 5px 10px);pointer-events:none}
+.tile.mosaic{background:repeating-conic-gradient(#efe3c8 0 25%,#c9a46a 0 50%) 0 0/16px 16px;box-shadow:inset 0 0 0 3px #a8794a}
+.tile.sel{outline:3px solid var(--terra);outline-offset:-3px;z-index:1}
+.tile.hint{animation:hint 1.2s ease-in-out infinite}
+@keyframes hint{50%{box-shadow:inset 0 0 0 4px #ffe08a}}
+.tile .art{font-size:calc(var(--tile)*.52);line-height:1;transition:transform .2s;z-index:1}
+.tile .art.sprout{font-size:calc(var(--tile)*.34)}
+.tile .art.grow{font-size:calc(var(--tile)*.42);opacity:.92}
+.tile.ripe .art{animation:bob 1.6s ease-in-out infinite;filter:drop-shadow(0 0 4px #fff3b0)}
+@keyframes bob{50%{transform:translateY(-3px)}}
+.tile .pbar{position:absolute;left:4px;right:4px;bottom:4px;height:6px;background:rgba(0,0,0,.35);border-radius:3px;z-index:2}
+.pbar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--wicker)}
+.pbar i.proj{background:rgba(255,255,255,.25)}
+.pbar i.t1{background:var(--olive-l)} .pbar i.t2{background:#ffd34d}
+.pbar s{position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff8e0}
+.tile .tick{position:absolute;top:3px;left:4px;font-size:10px;color:#fff6e0;z-index:2;text-shadow:0 1px 1px #000}
+.tile .badge{position:absolute;top:2px;right:3px;font-size:11px;z-index:2}
+.river{background:linear-gradient(90deg,var(--river-d),var(--river),var(--river-d));border-radius:3px}
+.river::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 9px,rgba(255,255,255,.18) 9px 11px)}
+.bridge{background:repeating-linear-gradient(0deg,#9a6b3c 0 6px,#7a5230 6px 8px)}
+.bridge::after{display:none}
+.ghost{background:rgba(255,255,255,.18);border:2px dashed rgba(90,70,40,.35);cursor:pointer;font-size:11px;text-align:center;color:var(--ink);padding:2px}
+.ghost.forsale{background:rgba(255,240,200,.55);border-color:var(--terra)}
+.wild{background:rgba(110,122,53,.25)}
+
+/* tablets */
+#slots{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(min-width:900px){#slots{grid-template-columns:1fr}}
+.tablet{background:var(--wood);border-radius:10px;padding:7px;box-shadow:0 3px 0 #5d3b1e}
+.tablet .wax{background:var(--wax);color:var(--wax-t);border-radius:6px;padding:8px;min-height:150px;display:flex;flex-direction:column;gap:6px;box-shadow:inset 0 0 8px #000}
+.tablet .who{display:flex;gap:6px;align-items:center}
+.tablet .who .av{font-size:24px}
+.tablet .who b{font-size:14px;display:block}
+.tablet .who small{font-size:11px;opacity:.8}
+.tablet .say{font-style:italic;font-size:12px;opacity:.85}
+.tablet ul{list-style:none;margin:0;padding:0;font-size:14px}
+.tablet li{display:flex;justify-content:space-between}
+.tablet li.ok{color:#c6e08c} .tablet li.no{color:#f0a98a}
+.tablet .rew{font-size:13px;border-top:1px dashed rgba(241,223,174,.35);padding-top:4px}
+.tablet .foot{display:flex;gap:6px;margin-top:auto;align-items:center}
+.tablet .foot .btn{flex:1}
+.tablet .x{min-width:44px;min-height:38px;color:var(--wax-t);border:1px solid rgba(241,223,174,.4);border-radius:8px}
+.tablet.empty .wax{justify-content:center;align-items:center;text-align:center;opacity:.75;font-style:italic;font-size:14px}
+
+/* sheet */
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(40,25,15,.35);display:flex;align-items:flex-end;justify-content:center}
+.sheet.hidden{display:none}
+.sheetInner{background:var(--plaster);width:100%;max-width:560px;max-height:85vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px 14px 24px;border-top:4px solid var(--terra);position:relative}
+@media(min-width:900px){.sheet{align-items:center}.sheetInner{border-radius:16px;border:4px solid var(--terra)}}
+.sheetInner .close{position:absolute;right:8px;top:8px;width:44px;height:44px;font-size:20px}
+.sheetInner h3{margin:0 44px 6px 0;font-size:20px}
+.sec{margin:12px 0}
+.sec h4{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--terra-d)}
+.mods{list-style:none;margin:0;padding:0;font-size:14px}
+.mods li{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dotted var(--plaster3)}
+.pos{color:var(--olive-d);font-weight:bold}.neg{color:var(--terra-d);font-weight:bold}
+.list{display:flex;flex-direction:column;gap:6px}
+.item{display:flex;align-items:center;gap:10px;background:#fffaf0;border:1px solid var(--plaster3);border-radius:10px;padding:8px 10px;min-height:52px;text-align:left;width:100%}
+.item .ic{font-size:26px;width:34px;text-align:center}
+.item .mid{flex:1;min-width:0}
+.item .mid b{display:block}
+.item .mid small{color:var(--ink-l);font-size:12px}
+.item .end{text-align:right;font-size:13px;white-space:nowrap}
+.item.dis{opacity:.5}
+.tierTag{display:inline-block;border-radius:6px;padding:1px 6px;font-size:12px;font-weight:bold;background:var(--plaster2)}
+.tierTag.t1{background:var(--olive-l);color:#fff}.tierTag.t2{background:#e0b12f;color:#3a2c20}
+.seg{display:flex;gap:4px;background:var(--plaster2);border-radius:10px;padding:4px;margin:6px 0 10px}
+.seg button{flex:1;min-height:40px;border-radius:7px;font-size:14px}
+.seg button.on{background:var(--terra);color:#fff}
+.bigbar{position:relative;height:12px;background:var(--plaster3);border-radius:6px;margin:8px 0 4px}
+.bigbar i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--wicker)}
+.bigbar i.proj{background:rgba(107,122,53,.25)}
+.bigbar s{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+
+/* toasts */
+#toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:30;display:flex;flex-direction:column;gap:6px;width:min(92vw,420px);pointer-events:none}
+.toast{background:var(--ink);color:var(--plaster);padding:10px 14px;border-radius:10px;font-size:14px;box-shadow:0 4px 12px rgba(0,0,0,.25);animation:tin .25s}
+.toast.good{background:var(--olive-d)}.toast.omen{background:#5b3a6b}
+@keyframes tin{from{opacity:0;transform:translateY(8px)}}
+
+footer{text-align:center;padding:10px 0 30px;font-size:13px}
+footer button{text-decoration:underline;color:var(--ink-l);min-height:36px;padding:0 8px}
+#debug{position:fixed;right:10px;bottom:10px;z-index:25;background:#2b2118;color:#f2e9d8;border-radius:10px;padding:10px;width:min(92vw,330px);font:13px/1.3 ui-monospace,Menlo,Consolas,monospace;max-height:70vh;overflow:auto}
+#debug.hidden{display:none}
+#debug button{background:#4a3a2a;border-radius:6px;padding:6px 8px;margin:2px;min-height:34px;color:#f2e9d8}
+#debug button.on{background:var(--terra)}
+#debug pre{white-space:pre-wrap;font-size:11px;background:#1d1610;padding:6px;border-radius:6px}
+</style>
+</head>
+<body>
+<header id="top"></header>
+<main>
+  <section id="fieldWrap">
+    <div id="banner"></div>
+    <div id="field" aria-label="Farm field"></div>
+    <p class="muted" style="font-size:13px;text-align:center;margin:8px 0 0">North is up. The Volturnus flows between the banks. Tap any tile to see its conditions.</p>
+  </section>
+  <section>
+    <h2>Tabulae · visitors at the gate</h2>
+    <div id="slots"></div>
+  </section>
+</main>
+<footer><button data-act="help">How to farm</button> · <button data-act="dbg-toggle">Debug</button></footer>
+<div id="sheet" class="sheet hidden" data-act="sheet-bg"><div class="sheetInner" id="sheetInner"><button class="close" data-act="close" aria-label="Close">✕</button><div id="sheetBody"></div></div></div>
+<div id="toasts"></div>
+<div id="debug" class="hidden"></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   VENAFRUM  ·  a cozy Roman smallholding
+   All tunable numbers live in CONFIG. Visuals live in ART.
+   ===================================================================== */
+const MIN = 60e3, HOUR = 36e5, DAY = 864e5;
+
+const CONFIG = {
+  schemaVersion: 1,
+  saveKey: 'venafrum.save',
+  ticksPerCrop: 30,
+  basePointsPerTick: 10,
+  thresholds: { x15: 390, x2: 540 },   // total points for 1.5x and 2x yield
+  barMax: 620,                          // points shown as a full bar
+  mod: { lightMatch: 25, lightMismatch: -25, waterMatch: 25, waterMismatch: -25,
+         richSoil: 25, bees: 20, vine: 30, favorable: 25, cap: 150, floor: -50 },
+  bucket: { hours: 4, maxHours: 12, price: 10 },
+  shrine: { capHours: 6, rechargeHoursPerDay: 3, perOrderMinutes: 30, startHours: 6 },
+  bucketCountsDuringSkip: false,
+  favorableHourMinutes: 60,
+  storehouse: { baseCap: 30, upgrades: [ { add: 15, cost: 400 }, { add: 15, cost: 800 }, { add: 15, cost: 1600 } ] },
+  well: { cost: 500, level: 3 },
+  renownLevels: [0, 60, 180, 400, 700, 1100, 1600, 2200],
+  start: { coins: 30, inv: { seed_lettuce: 6, seed_fava: 4, seed_emmer: 4, seed_cabbage: 2, bucket: 2 } },
+  wetSoilFindBonus: 0.10,
+  seedReturn: 0.10,
+  oldOlive: { yield: 2, saplingDrop: 0.30, regrowMin: 360 },
+  grantGift: { sapling_olive: 1 },
+
+  grid: { w: 7, h: 6, riverX: 4, bridgeY: 1 },
+  plots: [
+    { id: 'home',    name: 'Home plot',         x: 1, y: 0, w: 3, h: 3, level: 1, cost: 0 },
+    { id: 'south',   name: 'South row',         x: 1, y: 3, w: 3, h: 1, level: 2, cost: 200 },
+    { id: 'west',    name: 'West row',          x: 0, y: 0, w: 1, h: 4, level: 3, cost: 500 },
+    { id: 'grant',   name: "Governor's grant",  x: 5, y: 0, w: 2, h: 3, level: 4, cost: 0, gift: true,
+      oldOlives: [[6, 0], [6, 2]] },
+    { id: 'strip',   name: "Neighbor's strip",  x: 0, y: 4, w: 4, h: 2, level: 6, cost: 4000 },
+    { id: 'terrace', name: 'Hillside terrace',  x: 5, y: 3, w: 2, h: 3, level: 8, cost: 10000 },
+  ],
+
+  // growMin: total grow time in minutes. yield: [1x, 1.5x, 2x]. sell: base price in as.
+  crops: {
+    lettuce:  { name: 'Lettuce',     latin: 'lactuca',  type: 'vegetable', growMin: 30,  light: 'shade', water: 'thirsty', seedCost: 1,  yield: [2,3,4], sell: 2,  unlock: 1, finds: [['soil', .15]], leafy: true },
+    mint:     { name: 'Mint',        latin: 'menta',    type: 'herb',      growMin: 60,  light: 'shade', water: 'thirsty', seedCost: 1,  yield: [2,3,4], sell: 4, unlock: 2, finds: [['blossom', .15]] },
+    fava:     { name: 'Fava bean',   latin: 'faba',     type: 'legume',    growMin: 120, light: 'sun',   water: 'any',     seedCost: 2,  yield: [3,4,6], sell: 4, unlock: 1, finds: [['soil', .10]], enriches: true },
+    poppy:    { name: 'Poppy',       latin: 'papaver',  type: 'flower',    growMin: 120, light: 'sun',   water: 'dry',     seedCost: 2,  yield: [2,3,4], sell: 7, unlock: 1, finds: [['blossom', .20]], omen: ['swarm', .03], flowering: true },
+    cabbage:  { name: 'Cabbage',     latin: 'brassica', type: 'vegetable', growMin: 150, light: 'sun',   water: 'thirsty', seedCost: 2,  yield: [2,3,4], sell: 8, unlock: 1, finds: [['soil', .15]], leafy: true },
+    garlic:   { name: 'Garlic',      latin: 'alium',    type: 'vegetable', growMin: 180, light: 'sun',   water: 'dry',     seedCost: 3, yield: [3,4,6], sell: 6, unlock: 2, finds: [['soil', .05]], ward: true },
+    emmer:    { name: 'Emmer wheat', latin: 'far',      type: 'grain',     growMin: 240, light: 'sun',   water: 'any',     seedCost: 2,  yield: [3,4,6], sell: 7, unlock: 1, finds: [['soil', .05]] },
+    cucumber: { name: 'Cucumber',    latin: 'cucumis',  type: 'vine',      growMin: 270, light: 'sun',   water: 'thirsty', seedCost: 5, yield: [3,4,6], sell: 10, unlock: 3, finds: [['canopy', .15]], climbs: true, rare: true, seedReturn: .15 },
+    fig:      { name: 'Fig',         latin: 'ficus',    type: 'tree',      growMin: 300, light: 'sun',   water: 'dry',     seedCost: 10, yield: [3,4,6], sell: 14, unlock: 3, finds: [['canopy', .20]], omen: ['woodpecker', .04], rare: true, seedReturn: .15 },
+    olive:    { name: 'Olive',       latin: 'olea',     type: 'tree',      growMin: 360, light: 'sun',   water: 'dry',     seedCost: 15, yield: [3,4,6], sell: 20, unlock: 4, finds: [['canopy', .20]], omen: ['owl', .04], rare: true, seedReturn: .20, flagship: true },
+  },
+  wildlife: {
+    worm:    { name: 'Earthworm', pool: 'soil',    value: 3, unlock: 1 },
+    snail:   { name: 'Snail',     pool: 'soil',    value: 3, unlock: 1 },
+    bee:     { name: 'Honeybee',  pool: 'blossom', value: 5, unlock: 1 },
+    cicada:  { name: 'Cicada',    pool: 'blossom', value: 5, unlock: 1 },
+    sparrow: { name: 'Sparrow',   pool: 'canopy',  value: 6, unlock: 3 },
+    lizard:  { name: 'Wall lizard', pool: 'canopy', value: 6, unlock: 3 },
+  },
+  omens: {
+    swarm:      { name: 'Bee swarm',  value: 25, unlock: 1, lore: 'A swarm settling is a sign the gods are watching.' },
+    woodpecker: { name: 'Woodpecker', value: 30, unlock: 3, lore: 'The woodpecker fed Romulus and Remus. A blessed bird.' },
+    owl:        { name: 'Little owl', value: 40, unlock: 4, lore: "Minerva's own bird, wise keeper of the olive." },
+  },
+
+  visitors: {
+    slots: 4, arrivalMinutes: 60, arrivalJitterMinutes: 15, expireHours: 8, dismissCooldownMinutes: 30,
+    firstArrivalMinutes: [0, 20, 45, 75],
+    oliveLineBonus: 0.2, bucketChance: 0.2,
+    lineCountWeights: [50, 35, 15],         // 1, 2, 3 lines
+    qtyScaleByTier: { hut: 1, homestead: 1.2, farmstead: 1.4, villa: 1.6 },
+    qty: { lettuce: [2,5], mint: [2,4], fava: [3,6], poppy: [2,4], cabbage: [2,4], garlic: [2,5], emmer: [3,8],
+           cucumber: [2,4], fig: [2,3], olive: [2,4], wildlife: [1,2], omen: [1,1] },
+    types: {
+      trader:    { name: 'Marcus',   title: 'Forum stall trader', weight: 25, mult: [1.3, 1.5], renown: [5, 10],  qtyMult: 1.5, olive: .30,
+                   wants: { lettuce: 3, cabbage: 3, emmer: 2, fava: 2, cucumber: 1 } },
+      healer:    { name: 'Aurelia',  title: 'Village healer',     weight: 18, mult: [1.4, 1.7], renown: [10, 15], qtyMult: 1,   olive: .35,
+                   wants: { mint: 3, garlic: 3, poppy: 1, fig: 1 } },
+      legionary: { name: 'Old Gaius', title: 'Retired legionary', weight: 17, mult: [1.4, 1.4], renown: [10, 15], qtyMult: 1.2, olive: 0,
+                   wants: { emmer: 4, fava: 2, garlic: 1 }, rareSeedChance: .30, saplingChance: .10 },
+      temple:    { name: 'Tullia',   title: 'Temple attendant',   weight: 15, mult: [1.6, 2.0], renown: [12, 20], qtyMult: 1,   olive: .30,
+                   wants: { worm: 1, snail: 1, bee: 1, cicada: 1, sparrow: 1, lizard: 1, poppy: 1, fig: 1 }, omenLineChance: .15 },
+      garland:   { name: 'Flavia',   title: 'Garland maker',      weight: 15, mult: [1.4, 1.6], renown: [8, 12],  qtyMult: 1,   olive: 0,
+                   wants: { poppy: 4, mint: 2 } },
+      steward:   { name: 'Septimus', title: 'Villa steward',      weight: 10, mult: [2.0, 2.5], renown: [30, 50], qtyMult: 2,   olive: 1, minLevel: 4,
+                   wants: { fig: 1, emmer: 1, cucumber: 1 }, minLines: 2, omenGiftChance: .25 },
+    },
+  },
+  market: { rotateHours: 4, rerollsPerDay: 3, buyMarkup: 1.5, dealMarkup: 1.25, dealChance: .3,
+            offers: [4, 6], seedBundle: 5, bundleDiscount: .8, oliveSaplingWeight: 3 },
+};
+
+const CROPS = CONFIG.crops;
+
+/* ---------- ITEMS registry ----------------------------------------------
+   Every good is an item. inputs/outputs/container are reserved for the
+   later olive chain (olive -> oil -> amphora) and stay null in v1. */
+const ITEMS = {};
+function defItem(id, o) { ITEMS[id] = Object.assign({ id, inputs: null, outputs: null, container: null, storable: false }, o); }
+for (const [id, c] of Object.entries(CROPS)) {
+  defItem(id, { kind: 'crop', name: c.name, latin: c.latin, value: c.sell, storable: true, crop: id });
+  defItem(seedId(id), { kind: 'seed', name: c.type === 'tree' ? c.name + ' sapling' : c.name + ' seed', crop: id, value: c.seedCost });
+}
+for (const [id, w] of Object.entries(CONFIG.wildlife)) defItem(id, { kind: 'wildlife', name: w.name, value: w.value, storable: true, pool: w.pool, unlock: w.unlock });
+for (const [id, o] of Object.entries(CONFIG.omens)) defItem(id, { kind: 'omen', name: o.name, value: o.value, storable: true, unlock: o.unlock, lore: o.lore });
+defItem('bucket', { kind: 'consumable', name: 'Well bucket', value: CONFIG.bucket.price });
+defItem('well', { kind: 'structure', name: 'Well', value: CONFIG.well.cost });
+function seedId(crop) { return (CROPS[crop].type === 'tree' ? 'sapling_' : 'seed_') + crop; }
+
+/* ---------- ART map: swap emoji for SVG or images later ---------------- */
+const ART = {
+  lettuce: '🥬', mint: '🌿', fava: '🫛', poppy: '🌺', cabbage: '🥗', garlic: '🧄', emmer: '🌾', cucumber: '🥒', fig: '🌳', olive: '🫒',
+  tree_fig: '🌳', tree_olive: '🫒', sprout: '🌱', oldOlive: '🌳',
+  worm: '🪱', snail: '🐌', bee: '🐝', cicada: '🦗', sparrow: '🐦', lizard: '🦎',
+  swarm: '🍯', woodpecker: '🪶', owl: '🦉',
+  bucket: '🪣', well: '⛲', shrine: '🏛️', forum: '🏺', store: '🧺', renown: '🏅', coin: '<i class="coin"></i>',
+  trader: '🧔', healer: '👵', legionary: '🛡️', temple: '🕯️', garland: '💐', steward: '📜',
+  seed: '🌰', sapling: '🌱',
+};
+function art(id) {
+  if (ART[id]) return ART[id];
+  const it = ITEMS[id];
+  if (it && it.kind === 'seed') return CROPS[it.crop].type === 'tree' ? ART.sapling : ART[it.crop];
+  return '❔';
+}
+
+/* ---------- RNG (seeded, saved) ---------------------------------------- */
+function rand(S) { let t = (S.rng = (S.rng + 0x6D2B79F5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+function rint(S, a, b) { return a + Math.floor(rand(S) * (b - a + 1)); }
+function rrange(S, [a, b]) { return a + rand(S) * (b - a); }
+function pickW(S, pairs) { const tot = pairs.reduce((s, p) => s + p[1], 0); let r = rand(S) * tot; for (const p of pairs) { if ((r -= p[1]) < 0) return p[0]; } return pairs[pairs.length - 1][0]; }
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ---------- events (toasts) -------------------------------------------- */
+let EVENTS = [];
+function emit(text, kind = '') { EVENTS.push({ text, kind }); }
+
+/* ---------- new game / save -------------------------------------------- */
+function newGame(seed, now) {
+  const S = {
+    schemaVersion: CONFIG.schemaVersion,
+    rng: seed | 0, now, savedReal: now, created: now,
+    coins: CONFIG.start.coins, renown: 0, levelSeen: 1,
+    inv: Object.assign({}, CONFIG.start.inv),
+    plots: ['home'], tiles: {},
+    storeLvl: 0,
+    shrine: CONFIG.shrine.startHours * HOUR,
+    favorableUntil: 0,
+    slots: [], market: null,
+    tutorial: 0,
+    stats: freshStats(),
+  };
+  ensureTiles(S);
+  const V = CONFIG.visitors;
+  for (let i = 0; i < V.slots; i++) S.slots.push({ order: null, next: now + V.firstArrivalMinutes[i] * MIN });
+  // tutorial order: Marcus wants two lettuces
+  S.slots[0].order = { visitor: 'trader', lines: [{ id: 'lettuce', qty: 2 }], coins: 10, renown: 15, extras: { bucket: 1 },
+    arrived: now, expires: now + 7 * DAY, say: 'Salve, neighbor! Two heads of lettuce for my stall, and I will pay you in bronze.', tutorial: true };
+  S.market = genMarket(S, now);
+  return S;
+}
+function freshStats() {
+  return { ordersFilled: 0, ordersExpired: 0, ordersDismissed: 0, coinsOrders: 0, coinsMarket: 0, coinsSpent: 0,
+           oliveIncome: 0, renownEarned: 0, harvests: 0, blocked: 0, shrineMs: 0, omensOffered: 0, finds: 0, omens: 0,
+           incomeByCrop: {}, planted: {}, tierCounts: [0, 0, 0] };
+}
+const MIGRATIONS = {
+  // 1: s => { ...convert v1 save to v2...; return s; },
+};
+function migrate(s) {
+  while ((s.schemaVersion || 0) < CONFIG.schemaVersion) {
+    const f = MIGRATIONS[s.schemaVersion || 0];
+    if (!f) throw new Error('No migration from schema ' + s.schemaVersion);
+    s = f(s); s.schemaVersion = (s.schemaVersion || 0) + 1;
+  }
+  return s;
+}
+
+/* ---------- geometry --------------------------------------------------- */
+const key = (x, y) => x + ',' + y;
+const plotDef = id => CONFIG.plots.find(p => p.id === id);
+function plotAt(x, y) { return CONFIG.plots.find(p => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h); }
+function ensureTiles(S) {
+  for (const id of S.plots) {
+    const p = plotDef(id);
+    for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) {
+      const k = key(x, y);
+      if (!S.tiles[k]) S.tiles[k] = { crop: null, plantedAt: 0, pts: 0, ticks: 0, rich: false, richActive: false, wetUntil: 0, well: false, old: false };
+    }
+  }
+}
+function tileAt(S, x, y) { return S.tiles[key(x, y)]; }
+const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+function neighbors(S, x, y) { const out = []; for (const [dx, dy] of DIRS) { const t = tileAt(S, x + dx, y + dy); if (t) out.push({ x: x + dx, y: y + dy, t }); } return out; }
+const isTree = t => t && t.crop && CROPS[t.crop].type === 'tree';
+function riverside(x) { return x === CONFIG.grid.riverX - 1 || x === CONFIG.grid.riverX + 1; }
+// A tree shades its north, east and west neighbors. So a tile is shaded by a tree to its south, west or east.
+function shadeSource(S, x, y) {
+  for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0]]) { const t = tileAt(S, x + dx, y + dy); if (isTree(t)) return (t.old ? 'old olive' : CROPS[t.crop].name.toLowerCase()) + ' to the ' + (dy ? 'south' : dx < 0 ? 'west' : 'east'); }
+  return null;
+}
+function wetSource(S, x, y, t, ignoreBucket) {
+  if (riverside(x)) return 'river';
+  if (neighbors(S, x, y).some(n => n.t.well)) return 'well';
+  const tile = tileAt(S, x, y);
+  if (!ignoreBucket && tile && tile.wetUntil > t) return 'bucket';
+  return null;
+}
+
+/* ---------- modifiers --------------------------------------------------- */
+function computeMods(S, x, y, cropId, t, opt = {}) {
+  const c = CROPS[cropId], M = CONFIG.mod, items = [];
+  const tile = tileAt(S, x, y);
+  const sh = shadeSource(S, x, y);
+  if (c.light !== 'any') {
+    const match = (c.light === 'shade') === !!sh;
+    items.push({ label: (sh ? 'Shaded by ' + sh : 'Full sun') + (match ? '' : ` (wants ${c.light})`), v: match ? M.lightMatch : M.lightMismatch });
+  }
+  if (c.water !== 'any') {
+    const w = wetSource(S, x, y, t, opt.ignoreBucket);
+    const match = (c.water === 'thirsty') === !!w;
+    items.push({ label: (w ? 'Wet from the ' + w : 'Dry ground') + (match ? '' : ` (wants ${c.water === 'dry' ? 'dry' : 'water'})`), v: match ? M.waterMatch : M.waterMismatch });
+  }
+  const rich = (opt.projected ? tile.rich : tile.richActive) && !c.enriches; // legumes feed others, not themselves
+  if (rich) items.push({ label: 'Rich soil from beans', v: M.richSoil });
+  const nb = neighbors(S, x, y);
+  const bees = nb.filter(n => n.t.crop && CROPS[n.t.crop].flowering).length;
+  if (bees) items.push({ label: `Bees from ${bees} flowering neighbor${bees > 1 ? 's' : ''}`, v: M.bees * bees });
+  if (c.climbs && nb.some(n => isTree(n.t))) items.push({ label: 'Vine climbs a neighboring tree', v: M.vine });
+  if (S.favorableUntil > t) items.push({ label: 'Favorable hour', v: M.favorable });
+  const ward = nb.some(n => n.t.crop && CROPS[n.t.crop].ward);
+  if (ward) {
+    let cancelled = 0;
+    for (const it of items) if (it.v < 0) { cancelled -= it.v; it.v = 0; it.label += ' · warded'; }
+    items.push({ label: 'Garlic ward' + (cancelled ? ' cancels penalties' : ' (no penalties to cancel)'), v: 0 });
+  }
+  const raw = items.reduce((a, b) => a + b.v, 0);
+  return { items, raw, total: clamp(raw, M.floor, M.cap) };
+}
+const ptsPerTick = total => CONFIG.basePointsPerTick * (1 + total / 100);
+const tickLen = cropId => (CROPS[cropId].growMin * MIN) / CONFIG.ticksPerCrop;
+function tierOf(pts) { return pts >= CONFIG.thresholds.x2 ? 2 : pts >= CONFIG.thresholds.x15 ? 1 : 0; }
+const TIER_LABEL = ['1x', '1.5x', '2x'];
+function projectPlant(S, k, cropId) {
+  const [x, y] = k.split(',').map(Number);
+  const m = computeMods(S, x, y, cropId, S.now, { projected: true });
+  const pts = ptsPerTick(m.total) * CONFIG.ticksPerCrop;
+  return { mods: m, rate: ptsPerTick(m.total), pts, tier: tierOf(pts) };
+}
+
+/* ---------- time advance ------------------------------------------------ */
+function advanceTile(S, k, t) {
+  const tile = S.tiles[k];
+  if (!tile.crop) return;
+  const len = tickLen(tile.crop), N = CONFIG.ticksPerCrop;
+  const [x, y] = k.split(',').map(Number);
+  while (tile.ticks < N) {
+    const tt = tile.plantedAt + (tile.ticks + 1) * len;
+    if (tt > t) break;
+    tile.pts += ptsPerTick(computeMods(S, x, y, tile.crop, tt).total);
+    tile.ticks++;
+  }
+}
+function advance(S, t) {
+  if (t < S.now) t = S.now;
+  const dt = t - S.now;
+  for (const k in S.tiles) advanceTile(S, k, t);
+  // shrine recharge
+  const capMs = CONFIG.shrine.capHours * HOUR;
+  S.shrine = Math.min(capMs, S.shrine + dt * CONFIG.shrine.rechargeHoursPerDay / 24);
+  // visitors
+  const V = CONFIG.visitors;
+  for (const slot of S.slots) {
+    for (let guard = 0; guard < 50; guard++) {
+      if (slot.order && slot.order.expires && t >= slot.order.expires) {
+        S.stats.ordersExpired++;
+        if (S._expLog) S._expLog.push(slot.order.visitor + ':' + slot.order.lines.map(l => l.id + 'x' + l.qty).join('+') + '@' + new Date(slot.order.arrived).getHours());
+        slot.next = slot.order.expires + V.arrivalMinutes * MIN;
+        slot.order = null;
+        continue;
+      }
+      if (!slot.order && t >= slot.next) { slot.order = genOrder(S, slot.next); continue; }
+      break;
+    }
+  }
+  // market rotation and daily rerolls
+  if (t >= S.market.nextRotate) {
+    const per = CONFIG.market.rotateHours * HOUR;
+    const at = S.market.nextRotate + Math.floor((t - S.market.nextRotate) / per) * per;
+    const keepRerolls = S.market.rerolls, keepDay = S.market.day;
+    S.market = genMarket(S, at);
+    if (keepDay === S.market.day) S.market.rerolls = keepRerolls;
+  }
+  const day = dayIndex(t);
+  if (day !== S.market.day) { S.market.day = day; S.market.rerolls = CONFIG.market.rerollsPerDay; }
+  S.now = t;
+}
+function dayIndex(t) { const d = new Date(t); return d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate(); }
+
+/* ---------- levels, tiers, storage -------------------------------------- */
+function level(S) { let l = 0; for (const r of CONFIG.renownLevels) if (S.renown >= r) l++; return l; }
+function levelSpan(S) { const L = CONFIG.renownLevels, l = level(S); return { lo: L[l - 1], hi: L[l] ?? null }; }
+function tier(S) {
+  if (S.plots.includes('terrace')) return 'villa';
+  if (S.plots.includes('grant')) return 'farmstead';
+  if (S.plots.includes('south') && S.plots.includes('west')) return 'homestead';
+  return 'hut';
+}
+const TIER_NAME = { hut: 'Hut', homestead: 'Homestead', farmstead: 'Farmstead', villa: 'Villa' };
+function storeCap(S) { return CONFIG.storehouse.baseCap + CONFIG.storehouse.upgrades.slice(0, S.storeLvl).reduce((a, u) => a + u.add, 0); }
+function storeUsed(S) { let n = 0; for (const [id, q] of Object.entries(S.inv)) if (ITEMS[id] && ITEMS[id].storable) n += q; return n; }
+function itemUnlocked(S, id) {
+  const it = ITEMS[id]; if (!it) return false;
+  if (it.kind === 'crop' || it.kind === 'seed') return level(S) >= CROPS[it.crop].unlock;
+  return level(S) >= (it.unlock || 1);
+}
+function addInv(S, id, n) { S.inv[id] = (S.inv[id] || 0) + n; if (S.inv[id] <= 0) delete S.inv[id]; }
+function gainCoins(S, n, src, cropId) {
+  S.coins += n;
+  if (src === 'order') S.stats.coinsOrders += n; else S.stats.coinsMarket += n;
+}
+function spend(S, n) { if (S.coins < n) return false; S.coins -= n; S.stats.coinsSpent += n; return true; }
+function addRenown(S, n) {
+  S.renown += n; S.stats.renownEarned += n;
+  const l = level(S);
+  while (S.levelSeen < l) { S.levelSeen++; onLevelUp(S, S.levelSeen); }
+}
+function onLevelUp(S, l) {
+  const unlocked = Object.entries(CROPS).filter(([, c]) => c.unlock === l).map(([, c]) => c.name);
+  emit(`Renown ${l}! ${unlocked.length ? 'New crops: ' + unlocked.join(', ') + '. ' : ''}${CONFIG.plots.filter(p => p.level === l && !p.gift).map(p => p.name + ' is for sale. ').join('')}`, 'good');
+  for (const p of CONFIG.plots) if (p.gift && p.level === l && !S.plots.includes(p.id)) grantPlot(S, p.id);
+}
+function grantPlot(S, id) {
+  const p = plotDef(id);
+  S.plots.push(id); ensureTiles(S);
+  for (const [x, y] of (p.oldOlives || [])) {
+    const t = tileAt(S, x, y);
+    Object.assign(t, { crop: 'olive', old: true, plantedAt: S.now, pts: 0, ticks: 0, richActive: false });
+  }
+  for (const [id2, n] of Object.entries(CONFIG.grantGift)) addInv(S, id2, n);
+  emit(`The governor's messenger brings a deed! A hillside plot across the river is yours, with two old olive trees and a sapling to start. A footbridge now crosses the Volturnus.`, 'good');
+}
+
+/* ---------- player actions ---------------------------------------------- */
+function plant(S, k, cropId) {
+  const t = S.tiles[k], sid = seedId(cropId);
+  if (!t || t.crop || t.well) return fail('That tile is busy.');
+  if (!itemUnlocked(S, cropId)) return fail('Not unlocked yet.');
+  if (!(S.inv[sid] > 0)) {
+    const c = CROPS[cropId];
+    if (c.rare) return fail('No ' + ITEMS[sid].name.toLowerCase() + ' left. Watch the Forum deals.');
+    if (!spend(S, c.seedCost)) return fail('Not enough bronze for seed.');
+    addInv(S, sid, 1);
+  }
+  addInv(S, sid, -1);
+  const keepRich = CROPS[cropId].enriches; // beans leave rich soil for the next crop
+  Object.assign(t, { crop: cropId, plantedAt: S.now, pts: 0, ticks: 0, richActive: keepRich ? false : t.rich, rich: keepRich ? t.rich : false, old: false });
+  S.stats.planted[cropId] = (S.stats.planted[cropId] || 0) + 1;
+  return ok();
+}
+function harvest(S, k) {
+  const t = S.tiles[k];
+  if (!t || !t.crop || t.ticks < CONFIG.ticksPerCrop) return fail('Not ripe yet.');
+  if (storeUsed(S) >= storeCap(S)) { S.stats.blocked++; return fail('The horreum is full. Sell or deliver goods first.'); }
+  const c = CROPS[t.crop], cropId = t.crop;
+  const [x, y] = k.split(',').map(Number);
+  const tr = tierOf(t.pts);
+  const qty = t.old ? CONFIG.oldOlive.yield : c.yield[tr];
+  addInv(S, cropId, qty);
+  S.stats.harvests++; S.stats.tierCounts[tr]++;
+  const got = [`${qty} ${c.name.toLowerCase()}${t.old ? '' : ' (' + TIER_LABEL[tr] + ')'}`];
+  // wildlife
+  const wet = !!wetSource(S, x, y, S.now);
+  const pools = Object.fromEntries(c.finds);
+  if (wet) pools.soil = (pools.soil || 0) + CONFIG.wetSoilFindBonus;
+  for (const [pool, p] of Object.entries(pools)) {
+    if (rand(S) < p) {
+      const opts = Object.keys(CONFIG.wildlife).filter(w => CONFIG.wildlife[w].pool === pool);
+      const w = opts[Math.floor(rand(S) * opts.length)];
+      addInv(S, w, 1); S.stats.finds++; got.push(aan(ITEMS[w].name.toLowerCase()));
+    }
+  }
+  let omen = null;
+  if (c.omen && rand(S) < c.omen[1]) { omen = c.omen[0]; addInv(S, omen, 1); S.stats.omens++; }
+  // seeds back
+  const sp = t.old ? CONFIG.oldOlive.saplingDrop : (c.seedReturn ?? CONFIG.seedReturn);
+  if (rand(S) < sp) { addInv(S, seedId(cropId), 1); got.push(aan(ITEMS[seedId(cropId)].name.toLowerCase())); }
+  // legumes enrich this tile and its neighbors
+  if (c.enriches) { t.rich = true; for (const n of neighbors(S, x, y)) n.t.rich = true; }
+  if (t.old) Object.assign(t, { plantedAt: S.now, pts: 0, ticks: 0 });
+  else Object.assign(t, { crop: null, pts: 0, ticks: 0, plantedAt: 0, richActive: false });
+  emit('Harvested ' + got.join(', ') + '.', 'good');
+  if (omen) emit(`An omen! ${ITEMS[omen].name}. ${ITEMS[omen].lore}`, 'omen');
+  return ok({ crop: cropId, qty, tier: tr, omen });
+}
+const aan = w => (/^[aeiou]/.test(w) ? 'an ' : 'a ') + w;
+function useBucket(S, k) {
+  const t = S.tiles[k];
+  if (!t || t.well) return fail('No tile.');
+  if (!(S.inv.bucket > 0)) return fail('No well buckets left.');
+  const B = CONFIG.bucket, base = Math.max(S.now, t.wetUntil);
+  if (base - S.now >= B.maxHours * HOUR) return fail('Already soaked for 12 hours.');
+  t.wetUntil = Math.min(S.now + B.maxHours * HOUR, base + B.hours * HOUR);
+  addInv(S, 'bucket', -1);
+  return ok();
+}
+function remainingMs(S, t) { return Math.max(0, t.plantedAt + CONFIG.ticksPerCrop * tickLen(t.crop) - S.now); }
+function shrineSkip(S, k, ms) {
+  const t = S.tiles[k];
+  if (!t || !t.crop || t.ticks >= CONFIG.ticksPerCrop) return fail('Nothing growing here.');
+  advanceTile(S, k, S.now);
+  ms = Math.min(ms, remainingMs(S, t), S.shrine);
+  if (ms <= 0) return fail('The lararium needs time to recharge.');
+  const len = tickLen(t.crop), N = CONFIG.ticksPerCrop, [x, y] = k.split(',').map(Number);
+  const newElapsed = S.now - t.plantedAt + ms;
+  const m = computeMods(S, x, y, t.crop, S.now, { ignoreBucket: !CONFIG.bucketCountsDuringSkip });
+  while (t.ticks < N && (t.ticks + 1) * len <= newElapsed + 1) { t.pts += ptsPerTick(m.total); t.ticks++; }
+  t.plantedAt -= ms;
+  S.shrine -= ms; S.stats.shrineMs += ms;
+  return ok({ ms });
+}
+function uproot(S, k) { const t = S.tiles[k]; if (!t || !t.crop) return fail('Nothing to clear.'); Object.assign(t, { crop: null, pts: 0, ticks: 0, old: false, richActive: false }); return ok(); }
+function placeWell(S, k) { const t = S.tiles[k]; if (!t || t.crop || t.well) return fail('Needs an empty tile.'); if (!(S.inv.well > 0)) return fail('Buy a well at the Forum builders first.'); addInv(S, 'well', -1); t.well = true; return ok(); }
+function liftWell(S, k) { const t = S.tiles[k]; if (!t || !t.well) return fail('No well here.'); t.well = false; addInv(S, 'well', 1); return ok(); }
+function offerOmen(S, id) {
+  if (!(S.inv[id] > 0) || ITEMS[id].kind !== 'omen') return fail('No omen to offer.');
+  addInv(S, id, -1);
+  S.favorableUntil = Math.max(S.now, S.favorableUntil) + CONFIG.favorableHourMinutes * MIN;
+  S.stats.omensOffered++;
+  emit('The lares are pleased. A favorable hour: +25% points on every tile.', 'omen');
+  return ok();
+}
+function sell(S, id, n) {
+  n = Math.min(n, S.inv[id] || 0); if (n <= 0) return fail('Nothing to sell.');
+  const v = ITEMS[id].value * n;
+  addInv(S, id, -n); gainCoins(S, v, 'market');
+  if (id === 'olive') S.stats.oliveIncome += v;
+  if (CROPS[id]) S.stats.incomeByCrop[id] = (S.stats.incomeByCrop[id] || 0) + v;
+  return ok({ coins: v });
+}
+function buySeed(S, cropId, n) {
+  const c = CROPS[cropId];
+  if (c.rare || !itemUnlocked(S, cropId)) return fail('Not sold here.');
+  if (!spend(S, c.seedCost * n)) return fail('Not enough bronze.');
+  addInv(S, seedId(cropId), n); return ok();
+}
+function buyOffer(S, stall, i) {
+  const o = S.market[stall][i];
+  if (!o || o.stock <= 0) return fail('Sold out.');
+  if (stall === 'goods' && ITEMS[o.id].storable && storeUsed(S) + o.qty > storeCap(S)) return fail('No room in the horreum.');
+  if (!spend(S, o.price)) return fail('Not enough bronze.');
+  addInv(S, o.id, o.qty); o.stock--; return ok();
+}
+function reroll(S) {
+  if (S.market.rerolls <= 0) return fail('No free rerolls left today.');
+  const r = S.market.rerolls - 1, next = S.market.nextRotate, day = S.market.day;
+  S.market = genMarket(S, S.now); S.market.rerolls = r; S.market.nextRotate = next; S.market.day = day;
+  return ok();
+}
+function canBuyPlot(S, id) { const p = plotDef(id); return !S.plots.includes(id) && !p.gift && level(S) >= p.level; }
+function buyPlot(S, id) {
+  const p = plotDef(id);
+  if (!canBuyPlot(S, id)) return fail('Not available yet.');
+  if (!spend(S, p.cost)) return fail('Not enough bronze.');
+  const before = tier(S);
+  S.plots.push(id); ensureTiles(S);
+  emit(`${p.name} is fenced and ready to plant.` + (tier(S) !== before ? ` Your farm is now a ${TIER_NAME[tier(S)]}!` : ''), 'good');
+  return ok();
+}
+function buyUpgrade(S) {
+  const u = CONFIG.storehouse.upgrades[S.storeLvl]; if (!u) return fail('The horreum is as big as it gets.');
+  if (!spend(S, u.cost)) return fail('Not enough bronze.');
+  S.storeLvl++; return ok();
+}
+function buyWell(S) { if (level(S) < CONFIG.well.level) return fail('Needs renown ' + CONFIG.well.level + '.'); if (!spend(S, CONFIG.well.cost)) return fail('Not enough bronze.'); addInv(S, 'well', 1); return ok(); }
+function fillOrder(S, i) {
+  const slot = S.slots[i], o = slot.order;
+  if (!o) return fail('No order.');
+  for (const l of o.lines) if ((S.inv[l.id] || 0) < l.qty) return fail('Not enough ' + ITEMS[l.id].name.toLowerCase() + '.');
+  for (const l of o.lines) addInv(S, l.id, -l.qty);
+  gainCoins(S, o.coins, 'order'); addRenown(S, o.renown);
+  for (const l of o.lines) {
+    const part = l.coins ?? o.coins;
+    if (l.id === 'olive') S.stats.oliveIncome += part;
+    if (CROPS[l.id]) S.stats.incomeByCrop[l.id] = (S.stats.incomeByCrop[l.id] || 0) + part;
+  }
+  const ex = o.extras || {};
+  for (const [id, n] of Object.entries(ex)) addInv(S, id, n);
+  S.shrine = Math.min(CONFIG.shrine.capHours * HOUR, S.shrine + CONFIG.shrine.perOrderMinutes * MIN);
+  S.stats.ordersFilled++;
+  const V = CONFIG.visitors.types[o.visitor];
+  emit(`${V.name} thanks you: +${o.coins} as, +${o.renown} renown${Object.keys(ex).length ? ', plus ' + Object.entries(ex).map(([id, n]) => n + ' ' + ITEMS[id].name.toLowerCase()).join(', ') : ''}.`, 'good');
+  slot.order = null;
+  slot.next = S.now + CONFIG.visitors.arrivalMinutes * MIN + (rand(S) * 2 - 1) * CONFIG.visitors.arrivalJitterMinutes * MIN;
+  return ok();
+}
+function dismissOrder(S, i) {
+  const slot = S.slots[i]; if (!slot.order) return fail('No order.');
+  if (slot.order.tutorial) return fail('Marcus is patient. Try growing his lettuce!');
+  slot.order = null; slot.next = S.now + CONFIG.visitors.dismissCooldownMinutes * MIN; S.stats.ordersDismissed++;
+  return ok();
+}
+function ok(x = {}) { return Object.assign({ ok: true }, x); }
+function fail(msg) { return { ok: false, msg }; }
+
+/* ---------- orders ------------------------------------------------------ */
+const SAY = {
+  trader: ['Salve, friend! The forum crowd is hungry today.', 'Bulk and fair, as always. My stall is waiting!', 'Greens sell fast this week. Can you spare some?'],
+  healer: ['Bona dies! A fever in the village needs my remedies.', 'Herbs for a poultice, if the gods allow.', "Old Tertia's cough again. Can you help?"],
+  legionary: ['Twenty years with the legion, and I still miss good puls.', 'Ave, neighbor! My hearth needs grain.', 'Camp porridge, like old times. Spare some far?'],
+  temple: ['The priests ask for proper offerings this week.', 'Small creatures for the augurs, please. Gently!', 'Pax deorum, friend. The temple has needs.'],
+  garland: ['A wedding in the forum! I need blossoms.', 'Garlands for the Floralia, and quickly!', 'Red petals, if you have them. Bright ones.'],
+  steward: ["The dominus hosts a dinner. Only the finest will do.", "My master's table expects Venafran olives.", 'A large order from the villa on the hill. We pay well.'],
+};
+// Visitors wait at the gate until you come out to read their tablet; only then does the 8h clock start.
+function seeOrders(S) { for (const s of S.slots) if (s.order && !s.order.expires) s.order.expires = S.now + CONFIG.visitors.expireHours * HOUR; }
+function genOrder(S, at) {
+  const V = CONFIG.visitors, lvl = level(S);
+  const types = Object.entries(V.types).filter(([, v]) => lvl >= (v.minLevel || 1));
+  const vid = pickW(S, types.map(([k, v]) => [k, v.weight]));
+  const v = V.types[vid];
+  let avail = Object.entries(v.wants).filter(([id]) => itemUnlocked(S, id));
+  const oliveOK = itemUnlocked(S, 'olive');
+  let n = Math.max(v.minLines || 1, 1 + pickW(S, V.lineCountWeights.map((w, i) => [i, w])));
+  const lines = [];
+  if (oliveOK && rand(S) < v.olive) lines.push('olive');
+  if (v.omenLineChance && rand(S) < v.omenLineChance) {
+    const om = Object.keys(CONFIG.omens).filter(id => itemUnlocked(S, id));
+    if (om.length) lines.push(om[Math.floor(rand(S) * om.length)]);
+  }
+  while (lines.length < n && avail.length) {
+    const id = pickW(S, avail); lines.push(id); avail = avail.filter(([a]) => a !== id);
+  }
+  if (!lines.length) lines.push('lettuce');
+  const scale = V.qtyScaleByTier[tier(S)];
+  const mult = rrange(S, v.mult);
+  let coins = 0;
+  const L = lines.map(id => {
+    const it = ITEMS[id];
+    const range = V.qty[id] || V.qty[it.kind] || [1, 2];
+    const big = it.kind === 'crop' ? v.qtyMult * scale : 1;
+    const qty = Math.max(1, Math.round(rint(S, range[0], range[1]) * big));
+    const c = Math.round(qty * it.value * (mult + (id === 'olive' ? V.oliveLineBonus : 0)));
+    coins += c;
+    return { id, qty, coins: c };
+  });
+  const extras = {};
+  if (rand(S) < V.bucketChance) extras.bucket = 1;
+  if (v.rareSeedChance && lvl >= 3 && rand(S) < v.rareSeedChance) extras[rand(S) < .5 ? 'seed_cucumber' : 'sapling_fig'] = 1;
+  if (v.saplingChance && oliveOK && rand(S) < v.saplingChance) extras.sapling_olive = 1;
+  if (v.omenGiftChance && rand(S) < v.omenGiftChance) extras[pickW(S, Object.keys(CONFIG.omens).filter(id => itemUnlocked(S, id)).map(id => [id, 1]))] = 1;
+  return { visitor: vid, lines: L, coins, renown: rint(S, v.renown[0], v.renown[1]), extras, arrived: at, expires: null, // the clock starts when you first see the tablet
+          
+           say: SAY[vid][Math.floor(rand(S) * SAY[vid].length)] };
+}
+
+/* ---------- market ------------------------------------------------------ */
+function genMarket(S, at) {
+  const M = CONFIG.market, lvl = level(S), pool = [];
+  for (const [id, c] of Object.entries(CROPS)) {
+    if (c.rare || lvl < c.unlock) continue;
+    pool.push([{ id: seedId(id), qty: M.seedBundle, price: Math.round(c.seedCost * M.seedBundle * M.bundleDiscount), stock: 2, note: 'bundle' }, 3]);
+  }
+  pool.push([{ id: 'bucket', qty: 1, price: CONFIG.bucket.price, stock: 3 }, 4]);
+  if (lvl >= CROPS.cucumber.unlock) pool.push([{ id: 'seed_cucumber', qty: 2, price: CROPS.cucumber.seedCost * 2, stock: 2, note: 'rare' }, 2]);
+  if (lvl >= CROPS.fig.unlock) pool.push([{ id: 'sapling_fig', qty: 1, price: CROPS.fig.seedCost, stock: 1, note: 'rare' }, 2]);
+  if (lvl >= CROPS.olive.unlock) pool.push([{ id: 'sapling_olive', qty: 1, price: CROPS.olive.seedCost, stock: 1, note: 'prize' }, M.oliveSaplingWeight]);
+  const seeds = [], nS = rint(S, M.offers[0], M.offers[1]);
+  let p = pool.slice();
+  while (seeds.length < nS && p.length) { const o = pickW(S, p); seeds.push(Object.assign({}, o)); p = p.filter(e => e[0] !== o); }
+  const goodsPool = Object.values(ITEMS).filter(it => it.storable && it.kind !== 'omen' && itemUnlocked(S, it.id));
+  const goods = [], nG = rint(S, M.offers[0], M.offers[1]);
+  let g = goodsPool.slice();
+  while (goods.length < nG && g.length) {
+    const it = g.splice(Math.floor(rand(S) * g.length), 1)[0];
+    const deal = rand(S) < M.dealChance;
+    goods.push({ id: it.id, qty: 1, price: Math.ceil(it.value * (deal ? M.dealMarkup : M.buyMarkup)), stock: rint(S, 2, 5), note: deal ? 'deal' : '' });
+  }
+  return { seeds, goods, nextRotate: at + M.rotateHours * HOUR, rerolls: M.rerollsPerDay, day: dayIndex(at) };
+}
+
+/* =====================================================================
+   SIMULATE: a simple headless strategy, reported per day
+   ===================================================================== */
+function orderNeeds(S) { const need = {}; for (const s of S.slots) if (s.order) for (const l of s.order.lines) need[l.id] = (need[l.id] || 0) + l.qty; return need; }
+function botSession(S, gapH, log) {
+  seeOrders(S);
+  const N = CONFIG.ticksPerCrop;
+  const value = t => (t.old ? CONFIG.oldOlive.yield : CROPS[t.crop].yield[tierOf(t.pts)]) * CROPS[t.crop].sell;
+  // 1. shrine: finish the most valuable tiles it can
+  const growing = () => Object.entries(S.tiles).filter(([, t]) => t.crop && t.ticks < N);
+  for (const [k, t] of growing().sort((a, b) => value(b[1]) - value(a[1]))) {
+    const rem = remainingMs(S, t);
+    if (rem > 0 && rem <= S.shrine) shrineSkip(S, k, rem);
+  }
+  // 2. harvest, deliver, sell (a few passes so storage frees up)
+  for (let pass = 0; pass < 4; pass++) {
+    const ripe = Object.entries(S.tiles).filter(([, t]) => t.crop && t.ticks >= N).sort((a, b) => value(b[1]) - value(a[1]));
+    for (const [k] of ripe) if (!harvest(S, k).ok) break;
+    S.slots.forEach((s, i) => { if (s.order) fillOrder(S, i); });
+    const need = orderNeeds(S);
+    for (const [id, q] of Object.entries(S.inv)) {
+      const it = ITEMS[id]; if (!it || !it.storable) continue;
+      // keep a small pantry of every crop so new visitors can be served on the spot
+      const roomy = storeUsed(S) < storeCap(S) * .7;
+      let keep = need[id] || 0;
+      if (it.kind === 'omen') keep = Math.max(keep, 1);
+      else if (it.kind === 'wildlife') keep = Math.max(keep, 1);
+      else if (it.kind === 'crop') keep += roomy ? 5 : 2;
+      if (q > keep) sell(S, id, q - keep);
+    }
+  }
+  // 3. purchases
+  for (const p of CONFIG.plots) if (canBuyPlot(S, p.id) && S.coins >= p.cost + 60) buyPlot(S, p.id);
+  const u = CONFIG.storehouse.upgrades[S.storeLvl];
+  if (u && S.coins >= u.cost + 150 && (S.stats.blocked > (S._lastBlocked || 0) || storeUsed(S) > storeCap(S) * .7)) buyUpgrade(S);
+  S._lastBlocked = S.stats.blocked;
+  if (level(S) >= CONFIG.well.level && !S._wellBought && S.coins >= CONFIG.well.cost + 200) {
+    buyWell(S); S._wellBought = true;
+    const spot = Object.keys(S.tiles).find(k => { const [x, y] = k.split(',').map(Number); const t = S.tiles[k]; return !t.crop && !riverside(x) && neighbors(S, x, y).length >= 3; });
+    if (spot) placeWell(S, spot);
+  }
+  if (level(S) >= 4 && S.market.rerolls > 0 && !S.market.seeds.some(o => o.id === 'sapling_olive' && o.stock > 0) && S.coins > 150) reroll(S);
+  S.market.seeds.forEach((o, i) => {
+    const want = (o.id === 'sapling_olive' && S.coins >= o.price + 20) || ((o.id === "sapling_fig" || o.id === "seed_cucumber") && S.coins >= o.price + 60) || (o.id === "bucket" && (S.inv.bucket || 0) < 2 && S.coins >= 40);
+    while (want && o.stock > 0 && S.coins >= o.price) buyOffer(S, 'seeds', i);
+  });
+  // 4. omen at the shrine when the field is busy
+  const om = Object.keys(CONFIG.omens).find(id => S.inv[id] > 0 && !(orderNeeds(S)[id]));
+  if (om && growing().length >= 6 && S.favorableUntil < S.now) offerOmen(S, om);
+  // 4b. complete orders from the goods stall when it is cheap, and send away orders we cannot grow
+  S.slots.forEach((s, i) => {
+    const o = s.order; if (!o) return;
+    const miss = o.lines.filter(l => (S.inv[l.id] || 0) < l.qty);
+    let cost = 0, buys = [];
+    for (const l of miss) {
+      const j = S.market.goods.findIndex(g => g.id === l.id && g.stock >= l.qty - (S.inv[l.id] || 0));
+      if (j < 0) { cost = Infinity; break; }
+      const n = l.qty - (S.inv[l.id] || 0); cost += n * S.market.goods[j].price; buys.push([j, n]);
+    }
+    if (miss.length && cost < o.coins * .6 && S.coins >= cost) { for (const [j, n] of buys) for (let q = 0; q < n; q++) buyOffer(S, 'goods', j); fillOrder(S, i); return; }
+    if (miss.some(l => !CROPS[l.id]) && cost === Infinity && !o.tutorial) dismissOrder(S, i);
+  });
+  // 5. plant: first cover what visitors are asking for, then the best value per hour we are away
+  const need = orderNeeds(S);
+  const short = {};
+  for (const [id, q] of Object.entries(need)) if (CROPS[id]) short[id] = q - (S.inv[id] || 0);
+  const pending = {}; // crops already growing count toward the shortfall
+  for (const t of Object.values(S.tiles)) if (t.crop) pending[t.crop] = (pending[t.crop] || 0) + (t.old ? CONFIG.oldOlive.yield : CROPS[t.crop].yield[0]);
+  for (const id in short) short[id] -= pending[id] || 0;
+  const freeTiles = () => Object.keys(S.tiles).filter(k => !S.tiles[k].crop && !S.tiles[k].well);
+  for (const [id, sh] of Object.entries(short).sort((a, b) => b[1] - a[1])) {
+    let left = sh;
+    while (left > 0) {
+      const c = CROPS[id];
+      if (!(S.inv[seedId(id)] > 0) && (c.rare || S.coins < c.seedCost)) break;
+      const spots = freeTiles().map(k => [k, projectPlant(S, k, id).pts]).sort((a, b) => b[1] - a[1]);
+      if (!spots.length) break;
+      if (!plant(S, spots[0][0], id).ok) break;
+      left -= c.yield[tierOf(spots[0][1])];
+    }
+  }
+  const empty = freeTiles();
+  for (const k of empty) {
+    let best = null;
+    for (const [id, c] of Object.entries(CROPS)) {
+      if (!itemUnlocked(S, id)) continue;
+      const have = S.inv[seedId(id)] > 0;
+      if (!have && (c.rare || S.coins < c.seedCost)) continue;
+      const pr = projectPlant(S, k, id);
+      let val = c.yield[pr.tier] * c.sell * (need[id] ? 1.3 : 1) - (c.rare ? c.seedCost * .5 : c.seedCost);
+      if (c.enriches) val += 4;
+      const score = val / Math.max(c.growMin / 60, gapH);
+      if (!best || score > best.score) best = { id, score };
+    }
+    if (best) plant(S, k, best.id);
+  }
+  // 6. buckets on thirsty crops sitting on dry ground
+  for (const [k, t] of Object.entries(S.tiles)) {
+    if (!(S.inv.bucket > 0)) break;
+    const [x, y] = k.split(',').map(Number);
+    if (t.crop && CROPS[t.crop].water === 'thirsty' && t.ticks < 20 && !wetSource(S, x, y, S.now)) useBucket(S, k);
+  }
+  // 7. spare shrine time that would overflow goes to the slowest crop
+  if (S.shrine > CONFIG.shrine.capHours * HOUR * .75) {
+    const g = growing().sort((a, b) => remainingMs(S, b[1]) - remainingMs(S, a[1]))[0];
+    if (g) shrineSkip(S, g[0], S.shrine - CONFIG.shrine.capHours * HOUR * .5);
+  }
+}
+function simulate(days = 3, opts = {}) {
+  const quietEvents = EVENTS; EVENTS = [];
+  const day0 = opts.start ?? new Date(2026, 0, 5, 0, 0, 0).getTime();
+  const S = newGame(opts.seed ?? 20261212, day0 + 7 * HOUR);
+  S.tutorial = 99; S._expLog = [];
+  const hours = opts.checkins || [7, 12, 17, 22];
+  const rows = [];
+  let prev = JSON.parse(JSON.stringify(S.stats)), prevRenown = 0, pressure = [];
+  for (let d = 0; d < days; d++) {
+    pressure = [];
+    for (let i = 0; i < hours.length; i++) {
+      advance(S, day0 + d * DAY + hours[i] * HOUR);
+      pressure.push(storeUsed(S) / storeCap(S));
+      const gap = i < hours.length - 1 ? hours[i + 1] - hours[i] : 24 - hours[i] + hours[0];
+      botSession(S, gap);
+    }
+    advance(S, day0 + (d + 1) * DAY);
+    const st = S.stats, inc = (st.coinsOrders - prev.coinsOrders) + (st.coinsMarket - prev.coinsMarket);
+    rows.push({
+      day: d + 1, level: level(S), tier: TIER_NAME[tier(S)],
+      income: inc, fromOrders: st.coinsOrders - prev.coinsOrders, fromMarket: st.coinsMarket - prev.coinsMarket,
+      spent: st.coinsSpent - prev.coinsSpent, coinsEnd: S.coins,
+      renown: S.renown - prevRenown,
+      filled: st.ordersFilled - prev.ordersFilled, expired: st.ordersExpired - prev.ordersExpired, dismissed: st.ordersDismissed - prev.ordersDismissed,
+      harvests: st.harvests - prev.harvests, blocked: st.blocked - prev.blocked,
+      storePeak: Math.round(Math.max(...pressure) * 100) + '%', cap: storeCap(S),
+      shrineH: +((st.shrineMs - prev.shrineMs) / HOUR).toFixed(1),
+      oliveShare: inc ? Math.round(100 * (st.oliveIncome - prev.oliveIncome) / inc) + '%' : '0%',
+      omens: st.omens - prev.omens, omensOffered: st.omensOffered - prev.omensOffered,
+    });
+    prev = JSON.parse(JSON.stringify(st)); prevRenown = S.renown;
+  }
+  const totalInc = S.stats.coinsOrders + S.stats.coinsMarket;
+  const byCrop = Object.entries(S.stats.incomeByCrop).sort((a, b) => b[1] - a[1]).map(([id, v]) => `${id} ${Math.round(100 * v / totalInc)}%`);
+  const report = { expired: S._expLog, rows, planted: S.stats.planted, incomeByCrop: byCrop, tiers: S.stats.tierCounts, plots: S.plots, final: { coins: S.coins, renown: S.renown, level: level(S) } };
+  EVENTS = quietEvents;
+  if (typeof console !== 'undefined' && !opts.silent) { console.table(rows); console.log('Income by crop:', byCrop.join(', ')); console.log('Planted:', S.stats.planted, 'Yield tiers 1x/1.5x/2x:', S.stats.tierCounts); }
+  return report;
+}
+
+/* =====================================================================
+   UI
+   ===================================================================== */
+if (typeof document !== 'undefined') (function UI() {
+  const $ = s => document.querySelector(s);
+  let S, MULT = 1, view = null, dbgOpen = false, lastReal = Date.now(), lastSave = 0, simOut = '';
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(CONFIG.saveKey);
+      if (raw) { const s = migrate(JSON.parse(raw)); S = s; ensureTiles(S); advance(S, S.now + Math.max(0, Date.now() - S.savedReal)); return; }
+    } catch (e) { console.warn('Save could not be read, starting fresh.', e); }
+    S = newGame((Math.random() * 2 ** 31) | 0, Date.now());
+  }
+  function save() { S.savedReal = Date.now(); try { localStorage.setItem(CONFIG.saveKey, JSON.stringify(S)); } catch (e) {} lastSave = Date.now(); }
+
+  const fmt = ms => { ms = Math.max(0, ms); const h = Math.floor(ms / HOUR), m = Math.floor(ms % HOUR / MIN); if (h) return `${h}h ${String(m).padStart(2, '0')}m`; if (m) return `${m}m`; return `${Math.ceil(ms / 1000)}s`; };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const coin = n => `${ART.coin} ${n}`;
+  const signed = v => `<span class="${v > 0 ? 'pos' : v < 0 ? 'neg' : 'muted'}">${v > 0 ? '+' : ''}${v}%</span>`;
+
+  /* ----- header ----- */
+  function renderTop() {
+    const sp = levelSpan(S), lv = level(S);
+    const used = storeUsed(S), cap = storeCap(S);
+    const shCap = CONFIG.shrine.capHours * HOUR;
+    const fav = S.favorableUntil > S.now ? `<span class="chip">Favorable hour ${fmt(S.favorableUntil - S.now)}</span>` : '';
+    const clock = new Date(S.now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    $('#top').innerHTML = `
+      <div class="title"><h1>Venafrum</h1><span class="tier">${TIER_NAME[tier(S)]} · ${clock}${MULT > 1 ? ' · ' + MULT + 'x' : ''}${fav}</span></div>
+      <div class="ledger">
+        <div class="stat"><small>Bronze</small><b>${coin(S.coins)} <span style="font-weight:normal;font-size:12px">as</span></b></div>
+        <div class="stat"><small>Renown ${lv}</small><b>${S.renown}${sp.hi ? ' / ' + sp.hi : ''}</b><div class="meter"><i style="width:${sp.hi ? 100 * (S.renown - sp.lo) / (sp.hi - sp.lo) : 100}%"></i></div></div>
+        <div class="stat"><small>Horreum</small><b>${used} / ${cap}</b><div class="meter ${used >= cap ? 'full' : ''}"><i style="width:${Math.min(100, 100 * used / cap)}%"></i></div></div>
+        <div class="stat"><small>Lararium</small><b>${fmt(S.shrine)}</b><div class="meter"><i style="width:${100 * S.shrine / shCap}%"></i></div></div>
+      </div>
+      <div class="actions">
+        <button class="btn" data-act="forum">${ART.forum} Forum</button>
+        <button class="btn alt" data-act="store">${ART.store} Horreum</button>
+      </div>`;
+  }
+
+  /* ----- tutorial banner ----- */
+  const TUT = [
+    'Salve! This little plot sits beside the Volturnus. Tiles next to the river are always wet, and lettuce loves water. Tap a glowing riverside tile and plant lettuce.',
+    'Lettuce takes 30 minutes. Your household gods can hurry it along: tap the lettuce and make an offering at the lararium.',
+    'Ripe! Tap the lettuce and harvest it.',
+    'Marcus is waiting on his wax tablet. Deliver his two lettuces.',
+    'Bronze in hand! Open the Forum to see the seed stall and deals, then fill the rest of your plot. Visitors keep coming all day.',
+  ];
+  function renderBanner() {
+    const step = S.tutorial;
+    if (step >= TUT.length) { $('#banner').innerHTML = ''; return; }
+    $('#banner').innerHTML = `<div class="banner"><b>Step ${step + 1} of ${TUT.length}.</b> ${TUT[step]}<div class="row"><span class="muted" style="font-size:12px">Venafrum, in the age of Augustus</span><button class="btn ghost sm" data-act="tut-skip">Skip tutorial</button></div></div>`;
+  }
+  function tut(step) { if (S.tutorial === step) S.tutorial++; }
+
+  /* ----- field ----- */
+  function renderField() {
+    const G = CONFIG.grid, html = [], villa = tier(S) === 'villa';
+    const sel = view && view.mode === 'tile' ? view.key : null;
+    const nextPlots = new Set(CONFIG.plots.filter(p => canBuyPlot(S, p.id)).map(p => p.id));
+    const labelled = new Set();
+    for (let y = 0; y < G.h; y++) for (let x = 0; x < G.w; x++) {
+      if (x === G.riverX) {
+        const bridge = y === G.bridgeY && S.plots.includes('grant');
+        html.push(`<div class="cell river ${bridge ? 'bridge' : ''}" title="${bridge ? 'Footbridge' : 'Volturnus river'}"></div>`); continue;
+      }
+      const k = key(x, y), t = S.tiles[k], p = plotAt(x, y);
+      if (!t) {
+        if (!p) { html.push('<div class="cell wild"></div>'); continue; }
+        const sale = nextPlots.has(p.id);
+        let label = '';
+        if (!labelled.has(p.id)) { labelled.add(p.id); label = sale ? `For sale<br>${p.cost}` : p.gift ? `Renown ${p.level}<br>gift` : `Renown ${p.level}`; }
+        html.push(`<div class="cell ghost ${sale ? 'forsale' : ''}" data-act="plot" data-id="${p.id}">${label}</div>`); continue;
+      }
+      const cls = ['cell', 'tile'];
+      const wet = wetSource(S, x, y, S.now), shade = shadeSource(S, x, y);
+      if (wet) cls.push('wet'); if (shade) cls.push('shade'); if (t.rich) cls.push('rich');
+      if (villa && !t.crop && !t.well && x <= 3 && y <= 3) cls.push('mosaic');
+      if (k === sel) cls.push('sel');
+      if (S.tutorial === 0 && riverside(x) && !t.crop) cls.push('hint');
+      let inner = '';
+      if (t.well) inner = `<span class="art">${ART.well}</span>`;
+      else if (t.crop) {
+        const N = CONFIG.ticksPerCrop, ripe = t.ticks >= N;
+        if (ripe) cls.push('ripe');
+        if ((S.tutorial === 1 || S.tutorial === 2) && t.crop === 'lettuce') cls.push('hint');
+        const c = CROPS[t.crop];
+        const a = t.old ? ART.oldOlive : c.type === 'tree' ? (ripe ? ART[t.crop] : ART['tree_' + t.crop]) : ART[t.crop];
+        const stage = ripe ? '' : t.ticks < N / 3 ? 'sprout' : 'grow';
+        inner = `<span class="art ${stage}">${stage === 'sprout' ? ART.sprout : a}</span>${pbar(S, k, t, 'pbar')}`;
+        if (!ripe) inner += `<span class="tick">${fmt(remainingMs(S, t))}</span>`;
+        if (t.old) inner += '<span class="badge" title="Old olive tree">★</span>';
+      }
+      html.push(`<div class="${cls.join(' ')}" data-act="tile" data-key="${k}" role="button" aria-label="Tile ${x},${y}">${inner}</div>`);
+    }
+    $('#field').innerHTML = html.join('');
+  }
+  function pbar(S, k, t, cls) {
+    const B = CONFIG.barMax, T = CONFIG.thresholds, N = CONFIG.ticksPerCrop;
+    const [x, y] = k.split(',').map(Number);
+    const rate = ptsPerTick(computeMods(S, x, y, t.crop, S.now).total);
+    const proj = t.pts + (N - t.ticks) * rate;
+    const tr = tierOf(t.ticks >= N ? t.pts : proj);
+    const w = v => Math.min(100, 100 * v / B).toFixed(1);
+    return `<div class="${cls}"><i class="proj" style="width:${w(proj)}%"></i><i class="t${tr}" style="width:${w(t.pts)}%"></i><s style="left:${w(T.x15)}%"></s><s style="left:${w(T.x2)}%"></s></div>`;
+  }
+
+  /* ----- wax tablets ----- */
+  function renderSlots() {
+    if (!document.hidden) seeOrders(S);
+    const html = S.slots.map((s, i) => {
+      if (!s.order) {
+        const wait = s.next - S.now;
+        return `<div class="tablet empty"><div class="wax">No one at the gate.<br>${wait > 0 ? 'Someone may come in about ' + fmt(wait) + '.' : 'Someone is on the road.'}</div></div>`;
+      }
+      const o = s.order, V = CONFIG.visitors.types[o.visitor];
+      let all = true;
+      const lines = o.lines.map(l => { const have = S.inv[l.id] || 0, okk = have >= l.qty; if (!okk) all = false; return `<li class="${okk ? 'ok' : 'no'}"><span>${art(l.id)} ${esc(ITEMS[l.id].name)}</span><span>${Math.min(have, l.qty)}/${l.qty}</span></li>`; }).join('');
+      const ex = Object.entries(o.extras || {}).map(([id, n]) => `${art(id)}${n > 1 ? '×' + n : ''}`).join(' ');
+      return `<div class="tablet"><div class="wax">
+        <div class="who"><span class="av">${ART[o.visitor]}</span><div><b>${esc(V.name)}</b><small>${esc(V.title)}</small></div></div>
+        <div class="say">“${esc(o.say)}”</div>
+        <ul>${lines}</ul>
+        <div class="rew">${coin(o.coins)} as · ${ART.renown} +${o.renown} ${ex}</div>
+        <div class="foot"><button class="btn sm ${all ? 'alt' : ''}" data-act="fill" data-i="${i}" ${all ? '' : 'disabled'}>Deliver</button>
+        ${o.tutorial ? '' : `<button class="x" data-act="dismiss" data-i="${i}" title="Send away (slot rests 30m)">✕</button>`}</div>
+        <small style="opacity:.7">${o.tutorial ? 'He will wait for you.' : 'Leaves in ' + fmt(o.expires - S.now)}</small>
+      </div></div>`;
+    });
+    $('#slots').innerHTML = html.join('');
+  }
+
+  /* ----- sheets ----- */
+  function openView(v) { view = v; $('#sheet').classList.remove('hidden'); renderSheet(); renderField(); }
+  function closeView() { view = null; $('#sheet').classList.add('hidden'); renderField(); }
+  function renderSheet() {
+    if (!view) return;
+    const body = $('#sheetBody');
+    const scroll = $('#sheetInner').scrollTop;
+    body.innerHTML = view.mode === 'tile' ? tileSheet(view.key) : view.mode === 'forum' ? forumSheet() : view.mode === 'store' ? storeSheet() : view.mode === 'plot' ? plotSheet(view.id) : helpSheet();
+    $('#sheetInner').scrollTop = scroll;
+  }
+  function condLines(k) {
+    const [x, y] = k.split(',').map(Number), t = S.tiles[k];
+    const wet = wetSource(S, x, y, S.now), sh = shadeSource(S, x, y);
+    const nb = neighbors(S, x, y);
+    const out = [];
+    out.push(['Light', sh ? 'Shaded by ' + sh : 'Full sun']);
+    out.push(['Water', wet ? 'Wet from the ' + wet + (wet === 'bucket' ? ` (${fmt(t.wetUntil - S.now)} left)` : '') : 'Dry ground']);
+    if (wet !== 'bucket' && t.wetUntil > S.now) out.push(['Bucket', fmt(t.wetUntil - S.now) + ' of extra water']);
+    out.push(['Soil', t.richActive ? 'Rich (feeding this crop)' : t.rich ? 'Rich, ready for the next crop' : 'Ordinary']);
+    const bees = nb.filter(n => n.t.crop && CROPS[n.t.crop].flowering).length;
+    const notes = [];
+    if (bees) notes.push(bees + ' flowering neighbor' + (bees > 1 ? 's' : '') + ' (bees)');
+    if (nb.some(n => isTree(n.t))) notes.push('tree next door (vines climb it)');
+    if (nb.some(n => n.t.crop && CROPS[n.t.crop].ward)) notes.push('garlic ward');
+    if (nb.some(n => n.t.well)) notes.push('well');
+    out.push(['Neighbors', notes.length ? notes.join(', ') : 'nothing special']);
+    return `<ul class="mods">${out.map(([a, b]) => `<li><span>${a}</span><span>${esc(b)}</span></li>`).join('')}</ul>`;
+  }
+  function modList(m) {
+    return `<ul class="mods">${m.items.map(i => `<li><span>${esc(i.label)}</span>${signed(i.v)}</li>`).join('') || '<li><span>No modifiers</span><span class="muted">0%</span></li>'}
+      <li><b>Total${m.raw !== m.total ? ' (capped)' : ''}</b>${signed(m.total)}</li></ul>`;
+  }
+  function tileSheet(k) {
+    const t = S.tiles[k], [x, y] = k.split(',').map(Number), p = plotAt(x, y), N = CONFIG.ticksPerCrop, T = CONFIG.thresholds;
+    let h = `<h3>${t.crop ? (t.old ? 'Old olive tree' : CROPS[t.crop].name) : t.well ? 'Well' : 'Empty tile'}</h3><div class="muted">${esc(p.name)} · row ${y + 1}, column ${x + 1}${t.crop ? ' · <i>' + CROPS[t.crop].latin + '</i>' : ''}</div>`;
+    h += `<div class="sec"><h4>Conditions</h4>${condLines(k)}</div>`;
+    if (t.well) {
+      h += `<div class="sec">This well keeps its four neighbors wet.</div><button class="btn ghost" data-act="liftwell" data-key="${k}">Pick up the well</button>`;
+      return h;
+    }
+    if (t.crop) {
+      const c = CROPS[t.crop], ripe = t.ticks >= N;
+      const m = computeMods(S, x, y, t.crop, S.now);
+      const proj = t.pts + (N - t.ticks) * ptsPerTick(m.total);
+      const tr = tierOf(ripe ? t.pts : proj);
+      h += `<div class="sec"><h4>Growth points</h4>
+        <div>${Math.round(t.pts)} points · ${t.ticks}/${N} ticks · ${ripe ? '<b>ripe</b>' : 'ripe in ' + fmt(remainingMs(S, t))}</div>
+        ${pbar(S, k, t, 'bigbar')}
+        <div class="muted" style="font-size:13px">Marks at ${T.x15} (1.5x) and ${T.x2} (2x). ${ripe ? 'Final' : 'On track for'}: <span class="tierTag t${tr}">${TIER_LABEL[tr]}</span> = ${t.old ? CONFIG.oldOlive.yield + ' olives (old trees give a fixed harvest)' : c.yield[tr] + ' ' + c.name.toLowerCase()}</div></div>`;
+      h += `<div class="sec"><h4>Active modifiers · ${ptsPerTick(m.total).toFixed(1)} pts per tick</h4>${modList(m)}</div>`;
+      h += '<div class="sec list">';
+      if (ripe) h += `<button class="btn alt" data-act="harvest" data-key="${k}">Harvest</button>`;
+      else {
+        const rem = remainingMs(S, t), can = Math.min(rem, S.shrine);
+        h += `<div class="item"><span class="ic">${ART.shrine}</span><div class="mid"><b>Offering at the lararium</b><small>Skip growth time. Skipped ticks still earn points${CONFIG.bucketCountsDuringSkip ? '' : ' (bucket water does not count)'}. ${fmt(S.shrine)} stored.</small></div></div>
+          <div class="row">${[30 * MIN, HOUR].filter(v => v < can).map(v => `<button class="btn ghost sm" data-act="skip" data-key="${k}" data-ms="${v}">Skip ${fmt(v)}</button>`).join('')}
+          <button class="btn sm" data-act="skip" data-key="${k}" data-ms="${can}" ${can > 0 ? '' : 'disabled'}>${can >= rem ? 'Finish now' : 'Skip ' + fmt(can)}</button></div>`;
+      }
+      h += bucketBtn(k);
+      h += `<button class="btn ghost sm" data-act="uproot" data-key="${k}">${t.old ? 'Clear the old tree (gone for good)' : 'Pull up this crop (no refund)'}</button></div>`;
+      return h;
+    }
+    // empty: plant list with previews
+    const seeds = Object.entries(CROPS).filter(([id]) => itemUnlocked(S, id));
+    h += `<div class="sec"><h4>Plant · projected points with today's neighbors</h4><div class="list">`;
+    for (const [id, c] of seeds) {
+      const have = S.inv[seedId(id)] || 0;
+      const buyable = !c.rare;
+      const pr = projectPlant(S, k, id);
+      const dis = !have && (!buyable || S.coins < c.seedCost);
+      h += `<button class="item ${dis ? 'dis' : ''}" data-act="plant" data-key="${k}" data-crop="${id}" ${dis ? 'disabled' : ''}>
+        <span class="ic">${ART[id]}</span>
+        <span class="mid"><b>${c.name} <small>× ${have}${!have && buyable ? ' · buy 1 for ' + c.seedCost : ''}</small></b>
+        <small>${c.growMin >= 60 ? c.growMin / 60 + 'h' : c.growMin + 'm'} · likes ${c.light}${c.water !== 'any' ? ', ' + c.water : ''}${c.enriches ? ' · enriches soil' : ''}${c.flowering ? ' · bees' : ''}${c.ward ? ' · ward' : ''}${c.climbs ? ' · climbs trees' : ''}${c.type === 'tree' ? ' · casts shade' : ''}</small></span>
+        <span class="end">${signed(pr.mods.total)}<br><span class="tierTag t${pr.tier}">${TIER_LABEL[pr.tier]}</span> ${c.yield[pr.tier]}</span></button>`;
+    }
+    const locked = Object.values(CROPS).filter(c => level(S) < c.unlock).map(c => `${c.name} (renown ${c.unlock})`);
+    h += `</div>${locked.length ? `<p class="muted" style="font-size:13px">Later: ${locked.join(', ')}.</p>` : ''}</div>`;
+    h += '<div class="sec list">' + bucketBtn(k);
+    if (S.inv.well > 0) h += `<button class="btn ghost" data-act="placewell" data-key="${k}">${ART.well} Place a well here</button>`;
+    h += '</div>';
+    return h;
+  }
+  function bucketBtn(k) {
+    const n = S.inv.bucket || 0;
+    return `<button class="item ${n ? '' : 'dis'}" data-act="bucket" data-key="${k}" ${n ? '' : 'disabled'}><span class="ic">${ART.bucket}</span><span class="mid"><b>Pour a well bucket</b><small>Wet for 4h (stacks to 12h). Thirsty crops love it; olives, figs, poppies and garlic do not.</small></span><span class="end">× ${n}</span></button>`;
+  }
+  function forumSheet() {
+    const tab = view.tab || 'seeds', M = S.market;
+    let h = `<h3>${ART.forum} The Forum</h3><div class="muted">New offers in ${fmt(M.nextRotate - S.now)} · ${M.rerolls} free reroll${M.rerolls === 1 ? '' : 's'} today</div>
+      <div class="seg">${[['seeds', 'Seed stall'], ['goods', 'Goods stall'], ['build', 'Builders']].map(([id, n]) => `<button class="${tab === id ? 'on' : ''}" data-act="ftab" data-tab="${id}">${n}</button>`).join('')}</div>`;
+    const offer = (o, i, stall) => `<button class="item ${o.stock ? '' : 'dis'}" data-act="buyoffer" data-stall="${stall}" data-i="${i}" ${o.stock && S.coins >= o.price ? '' : 'disabled'}>
+      <span class="ic">${art(o.id)}</span><span class="mid"><b>${o.qty > 1 ? o.qty + ' × ' : ''}${esc(ITEMS[o.id].name)}</b><small>${o.note === 'prize' ? 'A rare prize!' : o.note === 'rare' ? 'Rare stock' : o.note === 'bundle' ? 'Bundle, 20% off' : o.note === 'deal' ? 'Good deal' : 'Fresh stock'} · ${o.stock} left</small></span><span class="end">${coin(o.price)}</span></button>`;
+    if (tab === 'seeds') {
+      h += `<div class="sec"><h4>Today's deals</h4><div class="list">${M.seeds.map((o, i) => offer(o, i, 'seeds')).join('')}</div></div>`;
+      h += `<div class="sec"><h4>Everyday seeds</h4><div class="list">`;
+      for (const [id, c] of Object.entries(CROPS)) {
+        if (c.rare || !itemUnlocked(S, id)) continue;
+        h += `<div class="item"><span class="ic">${ART[id]}</span><span class="mid"><b>${c.name} seed</b><small>You have ${S.inv[seedId(id)] || 0}</small></span>
+          <span class="row"><button class="btn ghost sm" data-act="buyseed" data-crop="${id}" data-n="1" ${S.coins >= c.seedCost ? '' : 'disabled'}>1 · ${c.seedCost}</button><button class="btn sm" data-act="buyseed" data-crop="${id}" data-n="5" ${S.coins >= c.seedCost * 5 ? '' : 'disabled'}>5 · ${c.seedCost * 5}</button></span></div>`;
+      }
+      h += `</div><p class="muted" style="font-size:13px">Cucumber seeds and fig and olive saplings only come from deals, visitors and lucky harvests.</p></div>`;
+      h += `<button class="btn ghost" data-act="reroll" ${M.rerolls > 0 ? '' : 'disabled'}>Ask the stalls for new offers (${M.rerolls} left)</button>`;
+    } else if (tab === 'goods') {
+      h += `<div class="sec"><h4>Buy goods (for orders)</h4><div class="list">${M.goods.map((o, i) => offer(o, i, 'goods')).join('')}</div></div>`;
+      h += `<p class="muted" style="font-size:13px">Sell your goods from the Horreum. Visitors always pay better than the stalls.</p>`;
+    } else {
+      const u = CONFIG.storehouse.upgrades[S.storeLvl];
+      h += `<div class="sec"><h4>Storehouse</h4><div class="item"><span class="ic">${ART.store}</span><span class="mid"><b>Enlarge the horreum</b><small>${u ? `Room for ${u.add} more goods (now ${storeCap(S)})` : 'Fully built'}</small></span>${u ? `<button class="btn sm" data-act="upgrade" ${S.coins >= u.cost ? '' : 'disabled'}>${coin(u.cost)}</button>` : ''}</div></div>`;
+      const wl = level(S) >= CONFIG.well.level;
+      h += `<div class="sec"><h4>Structures</h4><div class="item"><span class="ic">${ART.well}</span><span class="mid"><b>Well</b><small>${wl ? 'Place on an empty tile. Wets its 4 neighbors forever.' : 'Needs renown ' + CONFIG.well.level}${S.inv.well ? ' · ' + S.inv.well + ' waiting to be placed' : ''}</small></span><button class="btn sm" data-act="buywell" ${wl && S.coins >= CONFIG.well.cost ? '' : 'disabled'}>${coin(CONFIG.well.cost)}</button></div></div>`;
+      h += `<div class="sec"><h4>Land</h4><div class="list">${CONFIG.plots.filter(p => p.id !== 'home').map(p => {
+        const own = S.plots.includes(p.id);
+        return `<div class="item ${own ? 'dis' : ''}"><span class="ic">🧭</span><span class="mid"><b>${p.name} (${p.w}x${p.h})</b><small>${own ? 'Yours' : p.gift ? 'A gift from the governor at renown ' + p.level : 'Renown ' + p.level}</small></span>${!own && !p.gift ? `<button class="btn sm" data-act="buyplot" data-id="${p.id}" ${canBuyPlot(S, p.id) && S.coins >= p.cost ? '' : 'disabled'}>${coin(p.cost)}</button>` : ''}</div>`;
+      }).join('')}</div></div>`;
+    }
+    return h;
+  }
+  function storeSheet() {
+    const goods = Object.entries(S.inv).filter(([id, q]) => ITEMS[id] && ITEMS[id].storable && q > 0);
+    const other = Object.entries(S.inv).filter(([id, q]) => ITEMS[id] && !ITEMS[id].storable && q > 0);
+    const need = orderNeeds(S);
+    let h = `<h3>${ART.store} Horreum</h3><div class="muted">${storeUsed(S)} of ${storeCap(S)} spaces used. A harvest can overfill it once, then you must make room.</div>`;
+    h += `<div class="sec"><h4>Goods</h4><div class="list">${goods.map(([id, q]) => {
+      const it = ITEMS[id];
+      return `<div class="item"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(it.name)} × ${q}</b><small>Sells for ${it.value} each${need[id] ? ' · visitors want ' + need[id] : ''}</small></span>
+        <span class="row">${it.kind === 'omen' ? `<button class="btn alt sm" data-act="offer" data-id="${id}">Offer</button>` : ''}<button class="btn ghost sm" data-act="sell" data-id="${id}" data-n="1">Sell 1</button><button class="btn sm" data-act="sell" data-id="${id}" data-n="${q}">All · ${q * it.value}</button></span></div>`;
+    }).join('') || '<p class="muted">Empty. Time to harvest!</p>'}</div></div>`;
+    if (goods.some(([id]) => ITEMS[id].kind === 'omen')) h += `<p class="muted" style="font-size:13px">Offer an omen at the lararium for a favorable hour: +25% points on every tile for 1 hour. Or keep it for the temple attendant.</p>`;
+    h += `<div class="sec"><h4>Seeds and tools</h4><div class="list">${other.map(([id, q]) => `<div class="item"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(ITEMS[id].name)}</b></span><span class="end">× ${q}</span></div>`).join('') || '<p class="muted">None.</p>'}</div></div>`;
+    return h;
+  }
+  function plotSheet(id) {
+    const p = plotDef(id);
+    let h = `<h3>${esc(p.name)}</h3><div class="muted">${p.w} × ${p.h} tiles</div><div class="sec">`;
+    if (p.gift) h += `The governor rewards farmers of good renown. Reach renown ${p.level} and this plot across the river is yours, with two old olive trees.`;
+    else if (level(S) < p.level) h += `Reach renown ${p.level} to buy this land for ${p.cost} as.`;
+    else h += `<button class="btn" data-act="buyplot" data-id="${p.id}" ${S.coins >= p.cost ? '' : 'disabled'}>Buy for ${p.cost} as</button>`;
+    return h + '</div>';
+  }
+  function helpSheet() {
+    return `<h3>How to farm in Venafrum</h3>
+    <div class="sec"><h4>Growth points</h4>Every crop grows in 30 ticks. Each tick earns points, more on a good tile. Reach the marks on the bar for a 1.5x or 2x harvest.</div>
+    <div class="sec"><h4>Conditions</h4>Trees shade the tiles north, east and west of them (south stays sunny). Tiles by the river or a well are wet. Harvested beans leave rich soil around them. Each crop likes sun or shade, and water or dry ground.</div>
+    <div class="sec"><h4>Neighbors</h4>Poppies bring bees (+20% to each neighbor). Cucumbers climb trees. Garlic wards off every penalty on its neighbors. Bonuses add up to +150% at most.</div>
+    <div class="sec"><h4>Visitors and the Forum</h4>Visitors pay more than the stalls and give renown. Renown unlocks crops, land and the governor's favor. The Forum's deals change every 4 hours.</div>
+    <div class="sec"><h4>The lararium</h4>Your household shrine stores up to 6 hours of growth to give to any crop. It refills slowly, and faster with every order you fill. Omens offered there bring a favorable hour.</div>`;
+  }
+
+  /* ----- debug ----- */
+  function renderDebug() {
+    const d = $('#debug');
+    d.classList.toggle('hidden', !dbgOpen);
+    if (!dbgOpen) return;
+    d.innerHTML = `<b>Debug</b> <button data-act="dbg-toggle" style="float:right">✕</button><div>Time: ${[1, 60, 600].map(m => `<button class="${MULT === m ? 'on' : ''}" data-act="dbg-mult" data-m="${m}">${m}x</button>`).join('')}</div>
+      <div><button data-act="dbg-hour">+1 hour</button><button data-act="dbg-coins">+500 as</button><button data-act="dbg-renown">+50 renown</button><button data-act="dbg-seeds">Grant seeds</button></div>
+      <div><button data-act="dbg-sim">simulate(3)</button><button data-act="dbg-reset">Reset save</button></div>${simOut ? `<pre>${esc(simOut)}</pre>` : ''}`;
+  }
+  function simText(r) {
+    const lines = r.rows.map(x => `Day ${x.day}: R${x.level} ${x.tier} | +${x.income} as (orders ${x.fromOrders}, market ${x.fromMarket}) | renown +${x.renown} | orders ${x.filled} filled, ${x.expired} expired | store peak ${x.storePeak} of ${x.cap}, blocked ${x.blocked} | shrine ${x.shrineH}h | olives ${x.oliveShare}`);
+    return lines.join('\n') + `\nIncome by crop: ${r.incomeByCrop.join(', ')}\nYield tiers 1x/1.5x/2x: ${r.tiers.join('/')}`;
+  }
+
+  /* ----- actions ----- */
+  function result(r) { if (r && !r.ok && r.msg) emit(r.msg); }
+  function act(a, d) {
+    switch (a) {
+      case 'tile': openView({ mode: 'tile', key: d.key }); break;
+      case 'plot': openView({ mode: 'plot', id: d.id }); break;
+      case 'close': case 'sheet-bg': closeView(); break;
+      case 'forum': openView({ mode: 'forum', tab: 'seeds' }); tut(4); break;
+      case 'store': openView({ mode: 'store' }); break;
+      case 'help': openView({ mode: 'help' }); break;
+      case 'ftab': view.tab = d.tab; break;
+      case 'plant': { const r = plant(S, d.key, d.crop); result(r); if (r.ok) { if (d.crop === 'lettuce') tut(0); closeView(); } break; }
+      case 'harvest': { const r = harvest(S, d.key); result(r); if (r.ok) { tut(2); closeView(); } break; }
+      case 'skip': { const r = shrineSkip(S, d.key, +d.ms); result(r); if (r.ok && S.tiles[d.key].ticks >= CONFIG.ticksPerCrop) tut(1); break; }
+      case 'bucket': result(useBucket(S, d.key)); break;
+      case 'uproot': result(uproot(S, d.key)); break;
+      case 'placewell': result(placeWell(S, d.key)); break;
+      case 'liftwell': result(liftWell(S, d.key)); break;
+      case 'fill': { const r = fillOrder(S, +d.i); result(r); if (r.ok) tut(3); break; }
+      case 'dismiss': result(dismissOrder(S, +d.i)); break;
+      case 'buyseed': result(buySeed(S, d.crop, +d.n)); break;
+      case 'buyoffer': result(buyOffer(S, d.stall, +d.i)); break;
+      case 'reroll': result(reroll(S)); break;
+      case 'upgrade': result(buyUpgrade(S)); break;
+      case 'buywell': result(buyWell(S)); break;
+      case 'buyplot': { const r = buyPlot(S, d.id); result(r); if (r.ok && view && view.mode === 'plot') closeView(); break; }
+      case 'sell': result(sell(S, d.id, +d.n)); break;
+      case 'offer': result(offerOmen(S, d.id)); break;
+      case 'tut-skip': S.tutorial = 99; break;
+      case 'dbg-toggle': dbgOpen = !dbgOpen; break;
+      case 'dbg-mult': MULT = +d.m; break;
+      case 'dbg-hour': advance(S, S.now + HOUR); break;
+      case 'dbg-coins': S.coins += 500; break;
+      case 'dbg-renown': addRenown(S, 50); break;
+      case 'dbg-seeds': for (const id of Object.keys(CROPS)) if (itemUnlocked(S, id)) addInv(S, seedId(id), 5); addInv(S, 'bucket', 3); break;
+      case 'dbg-sim': simOut = simText(simulate(3)); break;
+      case 'dbg-reset': localStorage.removeItem(CONFIG.saveKey); S = newGame((Math.random() * 2 ** 31) | 0, Date.now()); MULT = 1; closeView(); break;
+    }
+    save(); renderAll();
+  }
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-act]');
+    if (!el || el.disabled) return;
+    if (el.dataset.act === 'sheet-bg' && e.target !== el) return;
+    act(el.dataset.act, el.dataset);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeView(); if (e.key === '`') { dbgOpen = !dbgOpen; renderDebug(); } });
+
+  function drainToasts() {
+    const box = $('#toasts');
+    for (const ev of EVENTS.splice(0)) {
+      const el = document.createElement('div'); el.className = 'toast ' + ev.kind; el.textContent = ev.text; box.appendChild(el);
+      setTimeout(() => el.remove(), ev.kind === 'omen' || ev.kind === 'good' && ev.text.length > 80 ? 6000 : 3200);
+      while (box.children.length > 4) box.firstChild.remove();
+    }
+  }
+  function renderAll() { renderTop(); renderBanner(); renderField(); renderSlots(); renderSheet(); renderDebug(); drainToasts(); }
+
+  load();
+  renderAll();
+  setInterval(() => {
+    const r = Date.now(), dt = (r - lastReal) * MULT; lastReal = r;
+    advance(S, S.now + dt);
+    if (r - lastSave > 5000) save();
+    if (pressing) return; // never swap the DOM under a finger mid-tap
+    renderTop(); renderField(); renderSlots(); if (view && view.mode !== 'help') renderSheet(); drainToasts();
+  }, 500);
+  let pressing = false;
+  document.addEventListener('pointerdown', () => { pressing = true; });
+  document.addEventListener('pointerup', () => setTimeout(() => { pressing = false; }, 80));
+  document.addEventListener('pointercancel', () => { pressing = false; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+  window.addEventListener('pagehide', save);
+  // expose for console play and testing
+  Object.assign(window, { venafrum: { get state() { return S; }, CONFIG, ITEMS, ART, simulate, act, botSession, level, storeUsed, storeCap, render: renderAll, setMult: m => { MULT = m; } } });
+})();
+</script>
+</body>
+</html>
