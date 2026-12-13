@@ -66,7 +66,7 @@ h2{font-size:15px;letter-spacing:2px;text-transform:uppercase;color:var(--terra-
 .cell{position:relative;border-radius:7px;display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none}
 .tile{background:var(--soil);box-shadow:inset 0 -3px 0 var(--soil-d);cursor:pointer}
 .tile.rich{background:radial-gradient(circle at 20% 30%,#3d2a18 2px,transparent 3px),radial-gradient(circle at 70% 60%,#3d2a18 2px,transparent 3px),radial-gradient(circle at 45% 80%,#3d2a18 1.5px,transparent 2.5px),var(--soil)}
-.tile.wet::before{content:"";position:absolute;inset:0;background:rgba(55,140,205,.32);pointer-events:none}
+.tile.wet::before{content:"";position:absolute;inset:0;background:rgba(20,120,235,.5);pointer-events:none}
 .tile.shade::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(30,30,20,.22) 0 5px,rgba(30,30,20,.08) 5px 10px);pointer-events:none}
 .tile.mosaic{background:repeating-conic-gradient(#efe3c8 0 25%,#c9a46a 0 50%) 0 0/16px 16px;box-shadow:inset 0 0 0 3px #a8794a}
 .tile.sel{outline:3px solid var(--terra);outline-offset:-3px;z-index:1}
@@ -90,6 +90,7 @@ h2{font-size:15px;letter-spacing:2px;text-transform:uppercase;color:var(--terra-
 .bridge::after{display:none}
 .land{background:transparent}
 .land.hill{background:transparent}
+.grove{font-size:calc(var(--tile)*.5)}
 .yard{background:#d8c49a;box-shadow:inset 0 -3px 0 #b9a273;cursor:pointer;flex-direction:column;font-size:10px;color:var(--ink)}
 .yard .art{font-size:calc(var(--tile)*.46);line-height:1}
 .yard.scenic{background:transparent;box-shadow:none;cursor:default}
@@ -145,6 +146,24 @@ h2{font-size:15px;letter-spacing:2px;text-transform:uppercase;color:var(--terra-
 .bigbar i.proj{background:rgba(107,122,53,.25)}
 .bigbar s{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
 
+/* tile sheet */
+.info{position:absolute;right:56px;top:8px;width:44px;height:44px;border-radius:50%;font:bold 18px Georgia,serif;font-style:italic;color:var(--terra-d);border:2px solid var(--terra-d)}
+.info.on{background:var(--terra);color:#fff;border-color:var(--terra)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.chips span{background:var(--plaster2);border-radius:20px;padding:3px 10px;font-size:13px}
+.hero{background:#fffaf0;border:1px solid var(--plaster3);border-radius:12px;padding:12px;margin-bottom:10px;text-align:center}
+.hero .big{font-size:22px;font-weight:bold}
+.tbar{height:10px;background:var(--plaster2);border-radius:5px;overflow:hidden;margin:8px 0}
+.tbar i{display:block;height:100%;background:var(--olive)}
+.yieldline{font-size:18px}
+.stars{color:#c99a1f;letter-spacing:1px;font-size:16px}
+.stars.t0{color:var(--ink-l)}
+.cta{width:100%;font-size:18px;min-height:54px}
+.sub{margin-top:8px}
+.pref{display:inline-block;border-radius:6px;padding:0 3px;margin-right:2px}
+.pref.ok{background:#dfe8c4}.pref.no{background:#f3d0c2}
+.item.crop .end{font-size:15px}
+.btn.hint,.yard.hint{animation:hint 1.2s ease-in-out infinite}
 /* toasts */
 #toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:30;display:flex;flex-direction:column;gap:6px;width:min(92vw,420px);pointer-events:none}
 .toast{background:var(--ink);color:var(--plaster);padding:10px 14px;border-radius:10px;font-size:14px;box-shadow:0 4px 12px rgba(0,0,0,.25);animation:tin .25s}
@@ -187,7 +206,7 @@ footer button{text-decoration:underline;color:var(--ink-l);min-height:36px;paddi
 const MIN = 60e3, HOUR = 36e5, DAY = 864e5;
 
 const CONFIG = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   saveKey: 'venafrum.save',
   ticksPerCrop: 30,
   basePointsPerTick: 10,
@@ -202,13 +221,15 @@ const CONFIG = {
   storehouse: { baseCap: 30, upgrades: [ { add: 15, cost: 400 }, { add: 15, cost: 800 }, { add: 15, cost: 1600 } ] },
   well: { cost: 500, level: 3 },
   renownLevels: [0, 60, 180, 400, 700, 1100, 1600, 2200],
-  start: { coins: 30, inv: { seed_lettuce: 6, seed_fava: 4, seed_emmer: 4, seed_cabbage: 2, bucket: 2 } },
+  start: { coins: 30, inv: { seed_lettuce: 6, seed_fava: 4, bucket: 2 } },
   wetSoilFindBonus: 0.10,
   seedReturn: 0.10,
   oldOlive: { yield: 2, saplingDrop: 0.30, regrowMin: 360 },
   grantGift: { sapling_olive: 1 },
 
   grid: { w: 7, h: 7, riverX: 4, bridgeY: 2 },
+  // A cypress grove runs down the west edge. Like any tree, it shades the tile to its east.
+  grove: { x: 0, fromY: 1, toY: 6, name: 'cypress grove' },
   // Row 0 is the homestead yard: not farmable, but tappable buildings.
   scenery: [
     { x: 0, y: 0, id: 'gate',     name: 'Gate',     act: 'gate' },
@@ -221,24 +242,24 @@ const CONFIG = {
   plots: [
     { id: 'home',    name: 'Home plot',         x: 1, y: 1, w: 3, h: 3, level: 1, cost: 0 },
     { id: 'south',   name: 'South row',         x: 1, y: 4, w: 3, h: 1, level: 2, cost: 200 },
-    { id: 'west',    name: 'West row',          x: 0, y: 1, w: 1, h: 4, level: 3, cost: 500 },
+    { id: 'far',     name: 'Far row',           x: 1, y: 5, w: 3, h: 1, level: 3, cost: 500 },
     { id: 'grant',   name: "Governor's grant",  x: 5, y: 1, w: 2, h: 3, level: 4, cost: 0, gift: true,
       oldOlives: [[6, 1], [6, 3]] },
-    { id: 'strip',   name: "Neighbor's strip",  x: 0, y: 5, w: 4, h: 2, level: 6, cost: 4000 },
+    { id: 'lower',   name: 'Lower field',       x: 1, y: 6, w: 3, h: 1, level: 6, cost: 4000 },
     { id: 'terrace', name: 'Hillside terrace',  x: 5, y: 4, w: 2, h: 3, level: 8, cost: 10000 },
   ],
 
   // growMin: total grow time in minutes. yield: [1x, 1.5x, 2x]. sell: base price in as.
   crops: {
     lettuce:  { name: 'Lettuce',     latin: 'lactuca',  type: 'vegetable', growMin: 30,  light: 'shade', water: 'thirsty', seedCost: 1,  yield: [2,3,4], sell: 2,  unlock: 1, finds: [['soil', .15]], leafy: true },
-    mint:     { name: 'Mint',        latin: 'menta',    type: 'herb',      growMin: 60,  light: 'shade', water: 'thirsty', seedCost: 1,  yield: [2,3,4], sell: 4, unlock: 2, finds: [['blossom', .15]] },
+    mint:     { name: 'Mint',        latin: 'menta',    type: 'herb',      growMin: 60,  light: 'shade', water: 'thirsty', seedCost: 1,  yield: [2,3,4], sell: 4, unlock: 4, finds: [['blossom', .15]] },
     fava:     { name: 'Fava bean',   latin: 'faba',     type: 'legume',    growMin: 120, light: 'sun',   water: 'any',     seedCost: 2,  yield: [3,4,6], sell: 4, unlock: 1, finds: [['soil', .10]], enriches: true },
-    poppy:    { name: 'Poppy',       latin: 'papaver',  type: 'flower',    growMin: 120, light: 'sun',   water: 'dry',     seedCost: 2,  yield: [2,3,4], sell: 7, unlock: 1, finds: [['blossom', .20]], omen: ['swarm', .03], flowering: true },
-    cabbage:  { name: 'Cabbage',     latin: 'brassica', type: 'vegetable', growMin: 150, light: 'sun',   water: 'thirsty', seedCost: 2,  yield: [2,3,4], sell: 8, unlock: 1, finds: [['soil', .15]], leafy: true },
-    garlic:   { name: 'Garlic',      latin: 'alium',    type: 'vegetable', growMin: 180, light: 'sun',   water: 'dry',     seedCost: 3, yield: [3,4,6], sell: 6, unlock: 2, finds: [['soil', .05]], ward: true },
-    emmer:    { name: 'Emmer wheat', latin: 'far',      type: 'grain',     growMin: 240, light: 'sun',   water: 'any',     seedCost: 2,  yield: [3,4,6], sell: 7, unlock: 1, finds: [['soil', .05]] },
-    cucumber: { name: 'Cucumber',    latin: 'cucumis',  type: 'vine',      growMin: 270, light: 'sun',   water: 'thirsty', seedCost: 5, yield: [3,4,6], sell: 10, unlock: 3, finds: [['canopy', .15]], climbs: true, rare: true, seedReturn: .15 },
-    fig:      { name: 'Fig',         latin: 'ficus',    type: 'tree',      growMin: 300, light: 'sun',   water: 'dry',     seedCost: 10, yield: [3,4,6], sell: 14, unlock: 3, finds: [['canopy', .20]], omen: ['woodpecker', .04], rare: true, seedReturn: .15 },
+    poppy:    { name: 'Poppy',       latin: 'papaver',  type: 'flower',    growMin: 120, light: 'sun',   water: 'dry',     seedCost: 2,  yield: [2,3,4], sell: 7, unlock: 2, finds: [['blossom', .20]], omen: ['swarm', .03], flowering: true },
+    cabbage:  { name: 'Cabbage',     latin: 'brassica', type: 'vegetable', growMin: 150, light: 'sun',   water: 'thirsty', seedCost: 2,  yield: [2,3,4], sell: 8, unlock: 2, finds: [['soil', .15]], leafy: true },
+    garlic:   { name: 'Garlic',      latin: 'alium',    type: 'vegetable', growMin: 180, light: 'sun',   water: 'dry',     seedCost: 3, yield: [3,4,6], sell: 6, unlock: 3, finds: [['soil', .05]], ward: true },
+    emmer:    { name: 'Emmer wheat', latin: 'far',      type: 'grain',     growMin: 240, light: 'sun',   water: 'any',     seedCost: 2,  yield: [3,4,6], sell: 7, unlock: 3, finds: [['soil', .05]] },
+    cucumber: { name: 'Cucumber',    latin: 'cucumis',  type: 'vine',      growMin: 270, light: 'sun',   water: 'thirsty', seedCost: 5, yield: [3,4,6], sell: 10, unlock: 5, finds: [['canopy', .15]], climbs: true, rare: true, seedReturn: .15 },
+    fig:      { name: 'Fig',         latin: 'ficus',    type: 'tree',      growMin: 300, light: 'sun',   water: 'dry',     seedCost: 10, yield: [3,4,6], sell: 14, unlock: 5, finds: [['canopy', .20]], omen: ['woodpecker', .04], rare: true, seedReturn: .15 },
     olive:    { name: 'Olive',       latin: 'olea',     type: 'tree',      growMin: 360, light: 'sun',   water: 'dry',     seedCost: 15, yield: [3,4,6], sell: 20, unlock: 4, finds: [['canopy', .20]], omen: ['owl', .04], rare: true, seedReturn: .20, flagship: true },
   },
   wildlife: {
@@ -246,12 +267,12 @@ const CONFIG = {
     snail:   { name: 'Snail',     pool: 'soil',    value: 3, unlock: 1 },
     bee:     { name: 'Honeybee',  pool: 'blossom', value: 5, unlock: 1 },
     cicada:  { name: 'Cicada',    pool: 'blossom', value: 5, unlock: 1 },
-    sparrow: { name: 'Sparrow',   pool: 'canopy',  value: 6, unlock: 3 },
-    lizard:  { name: 'Wall lizard', pool: 'canopy', value: 6, unlock: 3 },
+    sparrow: { name: 'Sparrow',   pool: 'canopy',  value: 6, unlock: 4 },
+    lizard:  { name: 'Wall lizard', pool: 'canopy', value: 6, unlock: 4 },
   },
   omens: {
-    swarm:      { name: 'Bee swarm',  value: 25, unlock: 1, lore: 'A swarm settling is a sign the gods are watching.' },
-    woodpecker: { name: 'Woodpecker', value: 30, unlock: 3, lore: 'The woodpecker fed Romulus and Remus. A blessed bird.' },
+    swarm:      { name: 'Bee swarm',  value: 25, unlock: 2, lore: 'A swarm settling is a sign the gods are watching.' },
+    woodpecker: { name: 'Woodpecker', value: 30, unlock: 5, lore: 'The woodpecker fed Romulus and Remus. A blessed bird.' },
     owl:        { name: 'Little owl', value: 40, unlock: 4, lore: "Minerva's own bird, wise keeper of the olive." },
   },
 
@@ -369,6 +390,15 @@ const MIGRATIONS = {
     for (const sl of s.slots) if (sl.order && !sl.order.tutorial) { sl.order.hurry = false; sl.order.expires = null; }
     return s;
   },
+  // v2 -> v3: a cypress grove took the west column. The west row became the far row and the
+  //           neighbor's strip became the lower field. Crops on land that moved go back as seeds.
+  2: s => {
+    s.plots = s.plots.map(id => ({ west: 'far', strip: 'lower' }[id] || id));
+    const keep = new Set();
+    for (const id of s.plots) { const p = plotDef(id); for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) keep.add(x + ',' + y); }
+    for (const [k, t] of Object.entries(s.tiles)) if (!keep.has(k)) { if (t.crop && !t.old) s.inv[seedId(t.crop)] = (s.inv[seedId(t.crop)] || 0) + 1; delete s.tiles[k]; }
+    return s;
+  },
 };
 function migrate(s) {
   while ((s.schemaVersion || 0) < CONFIG.schemaVersion) {
@@ -398,8 +428,11 @@ function neighbors(S, x, y) { const out = []; for (const [dx, dy] of DIRS) { con
 const isTree = t => t && t.crop && CROPS[t.crop].type === 'tree';
 function riverside(x) { return x === CONFIG.grid.riverX - 1 || x === CONFIG.grid.riverX + 1; }
 // A tree shades its north, east and west neighbors. So a tile is shaded by a tree to its south, west or east.
+function groveAt(x, y) { const g = CONFIG.grove; return x === g.x && y >= g.fromY && y <= g.toY; }
 function shadeSource(S, x, y) {
-  for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0]]) { const t = tileAt(S, x + dx, y + dy); if (isTree(t)) return (t.old ? 'old olive' : CROPS[t.crop].name.toLowerCase()) + ' to the ' + (dy ? 'south' : dx < 0 ? 'west' : 'east'); }
+  for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0]]) {
+    if (groveAt(x + dx, y + dy)) return 'the ' + CONFIG.grove.name;
+    const t = tileAt(S, x + dx, y + dy); if (isTree(t)) return (t.old ? 'old olive' : CROPS[t.crop].name.toLowerCase()) + ' to the ' + (dy ? 'south' : dx < 0 ? 'west' : 'east'); }
   return null;
 }
 function wetSource(S, x, y, t, ignoreBucket) {
@@ -506,7 +539,7 @@ function levelSpan(S) { const L = CONFIG.renownLevels, l = level(S); return { lo
 function tier(S) {
   if (S.plots.includes('terrace')) return 'villa';
   if (S.plots.includes('grant')) return 'farmstead';
-  if (S.plots.includes('south') && S.plots.includes('west')) return 'homestead';
+  if (S.plots.includes('south') && S.plots.includes('far')) return 'homestead';
   return 'hut';
 }
 const TIER_NAME = { hut: 'Hut', homestead: 'Homestead', farmstead: 'Farmstead', villa: 'Villa' };
@@ -528,8 +561,9 @@ function addRenown(S, n) {
   const l = level(S);
   while (S.levelSeen < l) { S.levelSeen++; onLevelUp(S, S.levelSeen); }
 }
+const UNLOCK_TIP = { Poppy: 'bees boost its neighbors', Garlic: 'wards neighbors from penalties', Mint: 'loves shade and water', Olive: 'the pride of Venafrum', Cucumber: 'climbs trees for a bonus', Fig: 'casts shade' };
 function onLevelUp(S, l) {
-  const unlocked = Object.entries(CROPS).filter(([, c]) => c.unlock === l).map(([, c]) => c.name);
+  const unlocked = Object.entries(CROPS).filter(([, c]) => c.unlock === l).map(([, c]) => c.name + (UNLOCK_TIP[c.name] ? ' (' + UNLOCK_TIP[c.name] + ')' : ''));
   emit(`Renown ${l}! ${unlocked.length ? 'New crops: ' + unlocked.join(', ') + '. ' : ''}${CONFIG.plots.filter(p => p.level === l && !p.gift).map(p => p.name + ' is for sale. ').join('')}`, 'good');
   for (const p of CONFIG.plots) if (p.gift && p.level === l && !S.plots.includes(p.id)) grantPlot(S, p.id);
 }
@@ -583,6 +617,7 @@ function harvest(S, k) {
       addInv(S, w, 1); S.stats.finds++; got.push(aan(ITEMS[w].name.toLowerCase()));
     }
   }
+  if (S.tutorial === 2 && cropId === 'lettuce' && !(S.inv.worm > 0)) { addInv(S, 'worm', 1); S.stats.finds++; got.push('an earthworm'); }
   let omen = null;
   if (c.omen && rand(S) < c.omen[1]) { omen = c.omen[0]; addInv(S, omen, 1); S.stats.omens++; }
   // seeds back
@@ -719,10 +754,11 @@ const SAY = {
 function seeOrders(S) { for (const s of S.slots) if (s.order && s.order.hurry && !s.order.expires) s.order.expires = S.now + CONFIG.visitors.expireHours * HOUR; }
 function genOrder(S, at) {
   const V = CONFIG.visitors, lvl = level(S);
-  const types = Object.entries(V.types).filter(([, v]) => lvl >= (v.minLevel || 1));
+  const canWant = id => itemUnlocked(S, id) && (ITEMS[id].kind !== 'wildlife' || (S.inv[id] || 0) > 0);
+  const types = Object.entries(V.types).filter(([, v]) => lvl >= (v.minLevel || 1) && (Object.keys(v.wants).some(canWant) || (v.olive && itemUnlocked(S, 'olive'))));
   const vid = pickW(S, types.map(([k, v]) => [k, v.weight]));
   const v = V.types[vid];
-  let avail = Object.entries(v.wants).filter(([id]) => itemUnlocked(S, id));
+  let avail = Object.entries(v.wants).filter(([id]) => canWant(id));
   const oliveOK = itemUnlocked(S, 'olive');
   let n = Math.max(v.minLines || 1, 1 + pickW(S, V.lineCountWeights.map((w, i) => [i, w])));
   const lines = [];
@@ -752,7 +788,7 @@ function genOrder(S, at) {
   });
   const extras = {};
   if (rand(S) < V.bucketChance) extras.bucket = 1;
-  if (v.rareSeedChance && lvl >= 3 && rand(S) < v.rareSeedChance) extras[rand(S) < .5 ? 'seed_cucumber' : 'sapling_fig'] = 1;
+  if (v.rareSeedChance && lvl >= CROPS.fig.unlock && rand(S) < v.rareSeedChance) extras[rand(S) < .5 ? 'seed_cucumber' : 'sapling_fig'] = 1;
   if (v.saplingChance && oliveOK && rand(S) < v.saplingChance) extras.sapling_olive = 1;
   if (v.omenGiftChance && rand(S) < v.omenGiftChance) extras[pickW(S, Object.keys(CONFIG.omens).filter(id => itemUnlocked(S, id)).map(id => [id, 1]))] = 1;
   return { visitor: vid, lines: L, coins, renown: rint(S, v.renown[0], v.renown[1]), extras, arrived: at, expires: null, hurry: v.hurry || rand(S) < V.hurryChance, // a hurried visitor's 8h starts when you first see the tablet
@@ -970,25 +1006,31 @@ if (typeof document !== 'undefined') (function UI() {
         <div class="stat"><small>Lararium</small><b>${fmt(S.shrine)}</b><div class="meter"><i style="width:${100 * S.shrine / shCap}%"></i></div></div>
       </div>
       <div class="actions">
-        <button class="btn" data-act="forum">${ART.forum} Forum</button>
-        <button class="btn alt" data-act="store">${ART.store} Horreum</button>
+        <button class="btn ${S.tutorial === 4 ? 'hint' : ''}" data-act="forum">${ART.forum} Forum</button>
+        <button class="btn alt ${S.tutorial === 6 ? 'hint' : ''}" data-act="store">${ART.store} Horreum</button>
       </div>`;
   }
 
   /* ----- tutorial banner ----- */
   const TUT = [
-    'Salve! This little plot sits beside the Volturnus. Tiles next to the river are always wet, and lettuce loves water. Tap a glowing riverside tile and plant lettuce.',
-    'Lettuce takes 30 minutes. Your household gods can hurry it along: tap the lettuce and make an offering at the lararium.',
+    'Salve! This little plot sits on the Volturnus. Tiles beside the river are always wet, and lettuce loves water. Tap a glowing riverside tile and plant lettuce.',
+    'Lettuce takes 30 minutes. Your household gods can hurry it: tap the lettuce and make an offering at the lararium.',
     'Ripe! Tap the lettuce and harvest it.',
-    'Marcus is waiting on his wax tablet. Deliver his two lettuces.',
-    'Bronze in hand! Open the Forum to see the seed stall and deals, then fill the rest of your plot. Visitors keep coming all day.',
+    'Marcus is waiting at the gate with his wax tablet. Deliver his two lettuces.',
+    'Your harvest also turned up an earthworm. Open the Forum, go to the Goods stall and sell it.',
+    'Beans feed the soil. Plant fava beans on any tile: the next crops on and around that tile will grow richer.',
+    'Last stop: peek into the Horreum, your storehouse. When it gets crowded you can enlarge it there.',
   ];
   function renderBanner() {
     const step = S.tutorial;
     if (step >= TUT.length) { $('#banner').innerHTML = ''; return; }
     $('#banner').innerHTML = `<div class="banner"><b>Step ${step + 1} of ${TUT.length}.</b> ${TUT[step]}<div class="row"><span class="muted" style="font-size:12px">Venafrum, in the age of Augustus</span><button class="btn ghost sm" data-act="tut-skip">Skip tutorial</button></div></div>`;
   }
-  function tut(step) { if (S.tutorial === step) S.tutorial++; }
+  function tut(step) {
+    if (S.tutorial !== step) return;
+    S.tutorial++;
+    if (S.tutorial === TUT.length) emit('You know the basics! Serve visitors to earn renown. New crops and land unlock as it grows.', 'good');
+  }
 
   /* ----- field ----- */
   function renderField() {
@@ -1002,6 +1044,7 @@ if (typeof document !== 'undefined') (function UI() {
         html.push(`<div class="cell river ${bridge ? 'bridge' : ''}" title="${bridge ? 'Footbridge' : 'Volturnus river'}"></div>`); continue;
       }
       const k = key(x, y), t = S.tiles[k], p = plotAt(x, y);
+      if (groveAt(x, y)) { html.push(`<div class="cell land grove" title="Cypress grove: shades the tile to its east">${y % 2 ? '🌲' : '🌳'}</div>`); continue; }
       const sc = CONFIG.scenery.find(e => e.x === x && e.y === y);
       if (sc) {
         html.push(sc.scenic ? `<div class="cell yard scenic"><span class="art">${ART[sc.id]}</span></div>`
@@ -1020,9 +1063,9 @@ if (typeof document !== 'undefined') (function UI() {
       const cls = ['cell', 'tile'];
       const wet = wetSource(S, x, y, S.now), shade = shadeSource(S, x, y);
       if (wet) cls.push('wet'); if (shade) cls.push('shade'); if (t.rich) cls.push('rich');
-      if (villa && !t.crop && !t.well && x <= 3 && y >= 1 && y <= 4) cls.push('mosaic');
+      if (villa && !t.crop && !t.well && x <= 3 && y >= 1 && y <= 5) cls.push('mosaic');
       if (k === sel) cls.push('sel');
-      if (S.tutorial === 0 && riverside(x) && !t.crop) cls.push('hint');
+      if ((S.tutorial === 0 && riverside(x) || S.tutorial === 5) && !t.crop && !t.well) cls.push('hint');
       let inner = '';
       if (t.well) inner = `<span class="art">${ART.well}</span>`;
       else if (t.crop) {
@@ -1107,60 +1150,88 @@ if (typeof document !== 'undefined') (function UI() {
     return `<ul class="mods">${m.items.map(i => `<li><span>${esc(i.label)}</span>${signed(i.v)}</li>`).join('') || '<li><span>No modifiers</span><span class="muted">0%</span></li>'}
       <li><b>Total${m.raw !== m.total ? ' (capped)' : ''}</b>${signed(m.total)}</li></ul>`;
   }
+  const LIGHT_IC = { sun: '☀️', shade: '⛅' }, WATER_IC = { thirsty: '💧', dry: '🏜️' };
+  const stars = tr => '★'.repeat(tr + 1) + '☆'.repeat(2 - tr);
+  function tileChips(k) {
+    const [x, y] = k.split(',').map(Number), t = S.tiles[k];
+    const wet = wetSource(S, x, y, S.now), sh = shadeSource(S, x, y);
+    const chips = [sh ? `${LIGHT_IC.shade} Shade` : `${LIGHT_IC.sun} Sun`, wet ? `${WATER_IC.thirsty} Wet` : `${WATER_IC.dry} Dry`];
+    if (t.rich || t.richActive) chips.push('🟫 Rich soil');
+    const nb = neighbors(S, x, y);
+    const bees = nb.filter(n => n.t.crop && CROPS[n.t.crop].flowering).length;
+    if (bees) chips.push(`${ART.bee} Bees ×${bees}`);
+    if (nb.some(n => n.t.crop && CROPS[n.t.crop].ward)) chips.push(`${ART.garlic} Ward`);
+    return `<div class="chips">${chips.map(c => `<span>${c}</span>`).join('')}</div>`;
+  }
+  // crop likes, marked against this tile: green when the tile suits it, red when it does not
+  function prefIcons(c, k) {
+    const [x, y] = k.split(',').map(Number);
+    const sh = !!shadeSource(S, x, y), wet = !!wetSource(S, x, y, S.now);
+    const out = [];
+    if (c.light !== 'any') out.push(`<span class="pref ${(c.light === 'shade') === sh ? 'ok' : 'no'}">${LIGHT_IC[c.light]}</span>`);
+    if (c.water !== 'any') out.push(`<span class="pref ${(c.water === 'thirsty') === wet ? 'ok' : 'no'}">${WATER_IC[c.water]}</span>`);
+    if (!out.length) out.push('<span class="pref ok">any</span>');
+    return out.join('');
+  }
+  function traits(c) {
+    return [c.enriches && 'feeds the soil around it', c.flowering && 'brings bees to neighbors', c.ward && 'wards neighbors from penalties', c.climbs && 'climbs a neighboring tree', c.type === 'tree' && 'shades north, east and west'].filter(Boolean).join(', ');
+  }
+  function infoBtn() { return `<button class="info ${view.info ? 'on' : ''}" data-act="info" aria-label="Details">i</button>`; }
   function tileSheet(k) {
-    const t = S.tiles[k], [x, y] = k.split(',').map(Number), p = plotAt(x, y), N = CONFIG.ticksPerCrop, T = CONFIG.thresholds;
-    let h = `<h3>${t.crop ? (t.old ? 'Old olive tree' : CROPS[t.crop].name) : t.well ? 'Well' : 'Empty tile'}</h3><div class="muted">${esc(p.name)} · row ${y + 1}, column ${x + 1}${t.crop ? ' · <i>' + CROPS[t.crop].latin + '</i>' : ''}</div>`;
-    h += `<div class="sec"><h4>Conditions</h4>${condLines(k)}</div>`;
-    if (t.well) {
-      h += `<div class="sec">This well keeps its four neighbors wet.</div><button class="btn ghost" data-act="liftwell" data-key="${k}">Pick up the well</button>`;
-      return h;
-    }
+    const t = S.tiles[k], [x, y] = k.split(',').map(Number), N = CONFIG.ticksPerCrop, T = CONFIG.thresholds;
+    const info = !!view.info;
+    if (t.well) return `<h3>${ART.well} Well</h3>${tileChips(k)}<p>This well keeps its four neighbors wet.</p><button class="btn ghost" data-act="liftwell" data-key="${k}">Pick up the well</button>`;
     if (t.crop) {
       const c = CROPS[t.crop], ripe = t.ticks >= N;
       const m = computeMods(S, x, y, t.crop, S.now);
       const proj = t.pts + (N - t.ticks) * ptsPerTick(m.total);
       const tr = tierOf(ripe ? t.pts : proj);
-      h += `<div class="sec"><h4>Growth points</h4>
-        <div>${Math.round(t.pts)} points · ${t.ticks}/${N} ticks · ${ripe ? '<b>ripe</b>' : 'ripe in ' + fmt(remainingMs(S, t))}</div>
-        ${pbar(S, k, t, 'bigbar')}
-        <div class="muted" style="font-size:13px">Marks at ${T.x15} (1.5x) and ${T.x2} (2x). ${ripe ? 'Final' : 'On track for'}: <span class="tierTag t${tr}">${TIER_LABEL[tr]}</span> = ${t.old ? CONFIG.oldOlive.yield + ' olives (old trees give a fixed harvest)' : c.yield[tr] + ' ' + c.name.toLowerCase()}</div></div>`;
-      h += `<div class="sec"><h4>Active modifiers · ${ptsPerTick(m.total).toFixed(1)} pts per tick</h4>${modList(m)}</div>`;
-      h += '<div class="sec list">';
-      if (ripe) h += `<button class="btn alt" data-act="harvest" data-key="${k}">Harvest</button>`;
+      const qty = t.old ? CONFIG.oldOlive.yield : c.yield[tr];
+      const grown = ripe ? 100 : Math.round(100 * (1 - remainingMs(S, t) / (c.growMin * MIN)));
+      let h = `<h3>${ART[t.crop]} ${t.old ? 'Old olive tree' : c.name}</h3>${infoBtn()}${tileChips(k)}`;
+      h += `<div class="hero"><div class="big">${ripe ? 'Ripe!' : 'Ripe in ' + fmt(remainingMs(S, t))}</div>
+        <div class="tbar"><i style="width:${grown}%"></i></div>
+        <div class="yieldline"><span class="stars t${tr}">${stars(tr)}</span> ${ripe ? '' : 'on track for '}${ART[t.crop]}×${qty}</div></div>`;
+      if (ripe) h += `<button class="btn alt cta" data-act="harvest" data-key="${k}">Harvest ${ART[t.crop]}×${qty}</button>`;
       else {
         const rem = remainingMs(S, t), can = Math.min(rem, S.shrine);
-        h += `<div class="item"><span class="ic">${ART.shrine}</span><div class="mid"><b>Offering at the lararium</b><small>Skip growth time. Skipped ticks still earn points${CONFIG.bucketCountsDuringSkip ? '' : ' (bucket water does not count)'}. ${fmt(S.shrine)} stored.</small></div></div>
-          <div class="row">${[30 * MIN, HOUR].filter(v => v < can).map(v => `<button class="btn ghost sm" data-act="skip" data-key="${k}" data-ms="${v}">Skip ${fmt(v)}</button>`).join('')}
-          <button class="btn sm" data-act="skip" data-key="${k}" data-ms="${can}" ${can > 0 ? '' : 'disabled'}>${can >= rem ? 'Finish now' : 'Skip ' + fmt(can)}</button></div>`;
+        h += `<button class="btn cta" data-act="skip" data-key="${k}" data-ms="${can}" ${can > 0 ? '' : 'disabled'}>${ART.lararium} ${can >= rem ? 'Finish now at the lararium' : can > 0 ? 'Speed up ' + fmt(can) + ' at the lararium' : 'Lararium is recharging'}</button>`;
       }
-      h += bucketBtn(k);
-      h += `<button class="btn ghost sm" data-act="uproot" data-key="${k}">${t.old ? 'Clear the old tree (gone for good)' : 'Pull up this crop (no refund)'}</button></div>`;
+      h += `<div class="row sub">${waterBtn(k)}</div>`;
+      if (info) {
+        h += `<div class="sec"><h4>Growth points</h4><div>${Math.round(t.pts)} points · ${t.ticks}/${N} ticks · ${ptsPerTick(m.total).toFixed(1)} per tick</div>${pbar(S, k, t, 'bigbar')}
+          <div class="muted" style="font-size:13px">★★ at ${T.x15} points (1.5x), ★★★ at ${T.x2} (2x).${t.old ? ' Old trees always give ' + CONFIG.oldOlive.yield + ' olives.' : ''}</div></div>`;
+        h += `<div class="sec"><h4>What helps or hurts it</h4>${modList(m)}</div>`;
+        h += `<div class="sec"><h4>Tile</h4>${condLines(k)}</div>`;
+        h += `<p class="muted"><i>${c.latin}</i> · likes ${c.light}${c.water !== 'any' ? ' and ' + (c.water === 'dry' ? 'dry ground' : 'water') : ''}${traits(c) ? ' · ' + traits(c) : ''}</p>`;
+        h += `<button class="btn ghost sm" data-act="uproot" data-key="${k}">${t.old ? 'Clear the old tree (gone for good)' : 'Pull up this crop (no refund)'}</button>`;
+      }
       return h;
     }
-    // empty: plant list with previews
-    const seeds = Object.entries(CROPS).filter(([id]) => itemUnlocked(S, id));
-    h += `<div class="sec"><h4>Plant · projected points with today's neighbors</h4><div class="list">`;
-    for (const [id, c] of seeds) {
-      const have = S.inv[seedId(id)] || 0;
-      const buyable = !c.rare;
+    let h = `<h3>Plant here</h3>${infoBtn()}${tileChips(k)}<div class="list">`;
+    for (const [id, c] of Object.entries(CROPS)) {
+      if (!itemUnlocked(S, id)) continue;
+      const have = S.inv[seedId(id)] || 0, buyable = !c.rare;
       const pr = projectPlant(S, k, id);
       const dis = !have && (!buyable || S.coins < c.seedCost);
-      h += `<button class="item ${dis ? 'dis' : ''}" data-act="plant" data-key="${k}" data-crop="${id}" ${dis ? 'disabled' : ''}>
+      h += `<button class="item crop ${dis ? 'dis' : ''}" data-act="plant" data-key="${k}" data-crop="${id}" ${dis ? 'disabled' : ''}>
         <span class="ic">${ART[id]}</span>
-        <span class="mid"><b>${c.name} <small>× ${have}${!have && buyable ? ' · buy 1 for ' + c.seedCost : ''}</small></b>
-        <small>${c.growMin >= 60 ? c.growMin / 60 + 'h' : c.growMin + 'm'} · likes ${c.light}${c.water !== 'any' ? ', ' + c.water : ''}${c.enriches ? ' · enriches soil' : ''}${c.flowering ? ' · bees' : ''}${c.ward ? ' · ward' : ''}${c.climbs ? ' · climbs trees' : ''}${c.type === 'tree' ? ' · casts shade' : ''}</small></span>
-        <span class="end">${signed(pr.mods.total)}<br><span class="tierTag t${pr.tier}">${TIER_LABEL[pr.tier]}</span> ${c.yield[pr.tier]}</span></button>`;
+        <span class="mid"><b>${c.name}</b><small>${prefIcons(c, k)} · ${c.growMin >= 60 ? c.growMin / 60 + 'h' : c.growMin + 'm'} · ${have ? have + ' seeds' : buyable ? 'buy for ' + c.seedCost : 'none left'}</small>
+        ${info ? `<small>${signed(pr.mods.total)} here${traits(c) ? ' · ' + traits(c) : ''}</small>` : ''}</span>
+        <span class="end"><span class="stars t${pr.tier}">${stars(pr.tier)}</span><br>${ART[id]}×${c.yield[pr.tier]}</span></button>`;
     }
-    const locked = Object.values(CROPS).filter(c => level(S) < c.unlock).map(c => `${c.name} (renown ${c.unlock})`);
-    h += `</div>${locked.length ? `<p class="muted" style="font-size:13px">Later: ${locked.join(', ')}.</p>` : ''}</div>`;
-    h += '<div class="sec list">' + bucketBtn(k);
-    if (S.inv.well > 0) h += `<button class="btn ghost" data-act="placewell" data-key="${k}">${ART.well} Place a well here</button>`;
-    h += '</div>';
+    h += `</div><div class="row sub">${waterBtn(k)}${S.inv.well > 0 ? `<button class="btn ghost sm" data-act="placewell" data-key="${k}">${ART.well} Place well</button>` : ''}</div>`;
+    if (info) {
+      h += `<div class="sec"><h4>Reading the list</h4><p style="font-size:14px;margin:0">Green icons mean this tile suits the crop, red means it does not. ★☆☆ is a normal harvest, ★★☆ is 1.5x, ★★★ is 2x. Neighbors change the stars: poppies bring bees, beans leave rich soil, garlic wards off penalties, trees cast shade.</p></div>`;
+      h += `<div class="sec"><h4>Tile</h4>${condLines(k)}</div>`;
+      const locked = Object.values(CROPS).filter(c => level(S) < c.unlock).map(c => `${c.name} (renown ${c.unlock})`);
+      if (locked.length) h += `<p class="muted" style="font-size:13px">Coming later: ${locked.join(', ')}.</p>`;
+    }
     return h;
   }
-  function bucketBtn(k) {
+  function waterBtn(k) {
     const n = S.inv.bucket || 0;
-    return `<button class="item ${n ? '' : 'dis'}" data-act="bucket" data-key="${k}" ${n ? '' : 'disabled'}><span class="ic">${ART.bucket}</span><span class="mid"><b>Pour a well bucket</b><small>Wet for 4h (stacks to 12h). Thirsty crops love it; olives, figs, poppies and garlic do not.</small></span><span class="end">× ${n}</span></button>`;
+    return `<button class="btn ghost sm" data-act="bucket" data-key="${k}" ${n ? '' : 'disabled'} title="Wet for 4h, stacks to 12h">${ART.bucket} Water (${n})</button>`;
   }
   function forumSheet() {
     const tab = view.tab || 'seeds', M = S.market;
@@ -1179,11 +1250,15 @@ if (typeof document !== 'undefined') (function UI() {
       h += `</div><p class="muted" style="font-size:13px">Cucumber seeds and fig and olive saplings only come from deals, visitors and lucky harvests.</p></div>`;
       h += `<button class="btn ghost" data-act="reroll" ${M.rerolls > 0 ? '' : 'disabled'}>Ask the stalls for new offers (${M.rerolls} left)</button>`;
     } else if (tab === 'goods') {
-      h += `<div class="sec"><h4>Buy goods (for orders)</h4><div class="list">${M.goods.map((o, i) => offer(o, i, 'goods')).join('')}</div></div>`;
-      h += `<p class="muted" style="font-size:13px">Sell your goods from the Horreum. Visitors always pay better than the stalls.</p>`;
+      const goods = Object.entries(S.inv).filter(([id, q]) => ITEMS[id] && ITEMS[id].storable && ITEMS[id].kind !== 'omen' && q > 0);
+      const need = orderNeeds(S);
+      h += `<div class="sec"><h4>Sell</h4><p class="muted" style="font-size:13px;margin:0 0 6px">The stalls pay base price. Visitors at your gate always pay more.</p><div class="list">${goods.map(([id, q]) => {
+        const it = ITEMS[id];
+        return `<div class="item"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(it.name)} × ${q}</b><small>${it.value} as each${need[id] ? ' · a visitor wants ' + need[id] : ''}${it.kind === 'wildlife' ? ' · wanted by ' + wantedBy(id) : ''}</small></span>
+          <span class="row"><button class="btn ghost sm ${S.tutorial === 4 ? 'hint' : ''}" data-act="sell" data-id="${id}" data-n="1">Sell 1 for ${coin(it.value)}</button>${q > 1 ? `<button class="btn sm" data-act="sell" data-id="${id}" data-n="${q}">All for ${coin(q * it.value)}</button>` : ''}</span></div>`;
+      }).join('') || '<p class="muted">Nothing to sell yet.</p>'}</div></div>`;
+      h += `<div class="sec"><h4>Buy goods for orders</h4><div class="list">${M.goods.map((o, i) => offer(o, i, 'goods')).join('')}</div></div>`;
     } else {
-      const u = CONFIG.storehouse.upgrades[S.storeLvl];
-      h += `<div class="sec"><h4>Storehouse</h4><div class="item"><span class="ic">${ART.store}</span><span class="mid"><b>Enlarge the horreum</b><small>${u ? `Room for ${u.add} more goods (now ${storeCap(S)})` : 'Fully built'}</small></span>${u ? `<button class="btn sm" data-act="upgrade" ${S.coins >= u.cost ? '' : 'disabled'}>${coin(u.cost)}</button>` : ''}</div></div>`;
       const wl = level(S) >= CONFIG.well.level;
       h += `<div class="sec"><h4>Structures</h4><div class="item"><span class="ic">${ART.well}</span><span class="mid"><b>Well</b><small>${wl ? 'Place on an empty tile. Wets its 4 neighbors forever.' : 'Needs renown ' + CONFIG.well.level}${S.inv.well ? ' · ' + S.inv.well + ' waiting to be placed' : ''}</small></span><button class="btn sm" data-act="buywell" ${wl && S.coins >= CONFIG.well.cost ? '' : 'disabled'}>${coin(CONFIG.well.cost)}</button></div></div>`;
       h += `<div class="sec"><h4>Land</h4><div class="list">${CONFIG.plots.filter(p => p.id !== 'home').map(p => {
@@ -1196,14 +1271,14 @@ if (typeof document !== 'undefined') (function UI() {
   function storeSheet() {
     const goods = Object.entries(S.inv).filter(([id, q]) => ITEMS[id] && ITEMS[id].storable && q > 0);
     const other = Object.entries(S.inv).filter(([id, q]) => ITEMS[id] && !ITEMS[id].storable && q > 0);
-    const need = orderNeeds(S);
-    let h = `<h3>${ART.store} Horreum</h3><div class="muted">${storeUsed(S)} of ${storeCap(S)} spaces used. A harvest can overfill it once, then you must make room.</div>`;
+    const need = orderNeeds(S), u = CONFIG.storehouse.upgrades[S.storeLvl];
+    let h = `<h3>${ART.store} Horreum</h3><div class="muted">${storeUsed(S)} of ${storeCap(S)} spaces used. A harvest can overfill it once, then you must make room by delivering or selling at the Forum.</div>`;
+    h += `<div class="sec"><div class="item"><span class="ic">🔨</span><span class="mid"><b>Enlarge the horreum</b><small>${u ? `Room for ${u.add} more goods` : 'Fully built'}</small></span>${u ? `<button class="btn sm" data-act="upgrade" ${S.coins >= u.cost ? '' : 'disabled'}>Build for ${coin(u.cost)}</button>` : ''}</div></div>`;
     h += `<div class="sec"><h4>Goods</h4><div class="list">${goods.map(([id, q]) => {
       const it = ITEMS[id];
-      return `<div class="item"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(it.name)} × ${q}</b><small>Sells for ${it.value} each${need[id] ? ' · visitors want ' + need[id] : ''}${it.kind === 'wildlife' ? ' · wanted by ' + wantedBy(id) : ''}</small></span>
-        <span class="row">${it.kind === 'omen' ? `<button class="btn alt sm" data-act="offer" data-id="${id}">Offer</button>` : ''}<button class="btn ghost sm" data-act="sell" data-id="${id}" data-n="1">Sell 1</button><button class="btn sm" data-act="sell" data-id="${id}" data-n="${q}">All · ${q * it.value}</button></span></div>`;
-    }).join('') || '<p class="muted">Empty. Time to harvest!</p>'}</div></div>`;
-    if (goods.some(([id]) => ITEMS[id].kind === 'omen')) h += `<p class="muted" style="font-size:13px">Offer an omen at the lararium for a favorable hour: +25% points on every tile for 1 hour. Or keep it for the temple attendant.</p>`;
+      return `<div class="item"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(it.name)} × ${q}</b><small>Worth ${it.value} each${need[id] ? ' · a visitor wants ' + need[id] : ''}${it.kind === 'wildlife' ? ' · wanted by ' + wantedBy(id) : ''}</small></span>${it.kind === 'omen' ? `<button class="btn alt sm" data-act="shrine">Offer</button>` : ''}</div>`;
+    }).join('') || '<p class="muted">Empty. Time to harvest!</p>'}</div>
+    <button class="btn ghost sm" data-act="forum" style="margin-top:8px">${ART.forum} Sell at the Forum</button></div>`;
     h += `<div class="sec"><h4>Seeds and tools</h4><div class="list">${other.map(([id, q]) => `<div class="item"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(ITEMS[id].name)}</b></span><span class="end">× ${q}</span></div>`).join('') || '<p class="muted">None.</p>'}</div></div>`;
     return h;
   }
@@ -1254,13 +1329,14 @@ if (typeof document !== 'undefined') (function UI() {
       case 'tile': openView({ mode: 'tile', key: d.key }); break;
       case 'plot': openView({ mode: 'plot', id: d.id }); break;
       case 'close': case 'sheet-bg': closeView(); break;
-      case 'forum': openView({ mode: 'forum', tab: 'seeds' }); tut(4); break;
-      case 'store': openView({ mode: 'store' }); break;
+      case 'forum': openView({ mode: 'forum', tab: S.tutorial === 4 ? 'goods' : 'seeds' }); break;
+      case 'store': openView({ mode: 'store' }); tut(6); break;
+      case 'info': view.info = !view.info; break;
       case 'help': openView({ mode: 'help' }); break;
       case 'shrine': openView({ mode: 'shrine' }); break;
       case 'gate': document.getElementById('slots').scrollIntoView({ behavior: 'smooth' }); break;
       case 'ftab': view.tab = d.tab; break;
-      case 'plant': { const r = plant(S, d.key, d.crop); result(r); if (r.ok) { if (d.crop === 'lettuce') tut(0); closeView(); } break; }
+      case 'plant': { const r = plant(S, d.key, d.crop); result(r); if (r.ok) { if (d.crop === 'lettuce') tut(0); if (d.crop === 'fava') tut(5); closeView(); } break; }
       case 'harvest': { const r = harvest(S, d.key); result(r); if (r.ok) { tut(2); closeView(); } break; }
       case 'skip': { const r = shrineSkip(S, d.key, +d.ms); result(r); if (r.ok && S.tiles[d.key].ticks >= CONFIG.ticksPerCrop) tut(1); break; }
       case 'bucket': result(useBucket(S, d.key)); break;
@@ -1275,7 +1351,7 @@ if (typeof document !== 'undefined') (function UI() {
       case 'upgrade': result(buyUpgrade(S)); break;
       case 'buywell': result(buyWell(S)); break;
       case 'buyplot': { const r = buyPlot(S, d.id); result(r); if (r.ok && view && view.mode === 'plot') closeView(); break; }
-      case 'sell': result(sell(S, d.id, +d.n)); break;
+      case 'sell': { const r = sell(S, d.id, +d.n); result(r); if (r.ok) tut(4); break; }
       case 'offer': result(offerOmen(S, d.id)); break;
       case 'tut-skip': S.tutorial = 99; break;
       case 'dbg-toggle': dbgOpen = !dbgOpen; break;
