@@ -62,12 +62,11 @@ h2{font-size:15px;letter-spacing:2px;text-transform:uppercase;color:var(--terra-
 .banner .row{justify-content:space-between;margin-top:6px}
 
 /* field */
-#field{display:grid;grid-template-columns:repeat(7,var(--tile));grid-auto-rows:var(--tile);gap:3px;justify-content:center;padding:10px;border-radius:14px;background:linear-gradient(135deg,#c9b98f,#b9a97c);box-shadow:inset 0 0 0 3px var(--wicker-d)}
+#field{display:grid;grid-template-columns:repeat(7,var(--tile));grid-auto-rows:var(--tile);gap:3px;justify-content:center;padding:10px;border-radius:14px;background:radial-gradient(circle at 20% 30%,rgba(255,255,255,.12) 0 2px,transparent 3px) 0 0/22px 22px,linear-gradient(160deg,#9aa35e,#7f8a45);box-shadow:inset 0 0 0 3px var(--olive-d)}
 .cell{position:relative;border-radius:7px;display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none}
 .tile{background:var(--soil);box-shadow:inset 0 -3px 0 var(--soil-d);cursor:pointer}
 .tile.rich{background:radial-gradient(circle at 20% 30%,#3d2a18 2px,transparent 3px),radial-gradient(circle at 70% 60%,#3d2a18 2px,transparent 3px),radial-gradient(circle at 45% 80%,#3d2a18 1.5px,transparent 2.5px),var(--soil)}
-.tile.wet{box-shadow:inset 0 -5px 0 var(--river-d),inset 0 0 0 2px rgba(111,155,165,.7)}
-.tile.wet::before{content:"";position:absolute;inset:0;background:rgba(80,120,135,.22);pointer-events:none}
+.tile.wet::before{content:"";position:absolute;inset:0;background:rgba(55,140,205,.32);pointer-events:none}
 .tile.shade::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(30,30,20,.22) 0 5px,rgba(30,30,20,.08) 5px 10px);pointer-events:none}
 .tile.mosaic{background:repeating-conic-gradient(#efe3c8 0 25%,#c9a46a 0 50%) 0 0/16px 16px;box-shadow:inset 0 0 0 3px #a8794a}
 .tile.sel{outline:3px solid var(--terra);outline-offset:-3px;z-index:1}
@@ -89,9 +88,13 @@ h2{font-size:15px;letter-spacing:2px;text-transform:uppercase;color:var(--terra-
 .river::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 9px,rgba(255,255,255,.18) 9px 11px)}
 .bridge{background:repeating-linear-gradient(0deg,#9a6b3c 0 6px,#7a5230 6px 8px)}
 .bridge::after{display:none}
-.ghost{background:rgba(255,255,255,.18);border:2px dashed rgba(90,70,40,.35);cursor:pointer;font-size:11px;text-align:center;color:var(--ink);padding:2px}
-.ghost.forsale{background:rgba(255,240,200,.55);border-color:var(--terra)}
-.wild{background:rgba(110,122,53,.25)}
+.land{background:transparent}
+.land.hill{background:transparent}
+.yard{background:#d8c49a;box-shadow:inset 0 -3px 0 #b9a273;cursor:pointer;flex-direction:column;font-size:10px;color:var(--ink)}
+.yard .art{font-size:calc(var(--tile)*.46);line-height:1}
+.yard.scenic{background:transparent;box-shadow:none;cursor:default}
+.sign{cursor:pointer;flex-direction:column;font-size:11px;font-weight:bold;color:#fff8ec;text-shadow:0 1px 2px #000}
+.sign .art{font-size:calc(var(--tile)*.42)}
 
 /* tablets */
 #slots{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -184,7 +187,7 @@ footer button{text-decoration:underline;color:var(--ink-l);min-height:36px;paddi
 const MIN = 60e3, HOUR = 36e5, DAY = 864e5;
 
 const CONFIG = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   saveKey: 'venafrum.save',
   ticksPerCrop: 30,
   basePointsPerTick: 10,
@@ -205,15 +208,24 @@ const CONFIG = {
   oldOlive: { yield: 2, saplingDrop: 0.30, regrowMin: 360 },
   grantGift: { sapling_olive: 1 },
 
-  grid: { w: 7, h: 6, riverX: 4, bridgeY: 1 },
+  grid: { w: 7, h: 7, riverX: 4, bridgeY: 2 },
+  // Row 0 is the homestead yard: not farmable, but tappable buildings.
+  scenery: [
+    { x: 0, y: 0, id: 'gate',     name: 'Gate',     act: 'gate' },
+    { x: 1, y: 0, id: 'hut',      name: 'Hut',      act: 'help' },
+    { x: 2, y: 0, id: 'lararium', name: 'Lararium', act: 'shrine' },
+    { x: 3, y: 0, id: 'horreum',  name: 'Horreum',  act: 'store' },
+    { x: 5, y: 0, id: 'pines',    name: '',         scenic: true },
+    { x: 6, y: 0, id: 'hills',    name: '',         scenic: true },
+  ],
   plots: [
-    { id: 'home',    name: 'Home plot',         x: 1, y: 0, w: 3, h: 3, level: 1, cost: 0 },
-    { id: 'south',   name: 'South row',         x: 1, y: 3, w: 3, h: 1, level: 2, cost: 200 },
-    { id: 'west',    name: 'West row',          x: 0, y: 0, w: 1, h: 4, level: 3, cost: 500 },
-    { id: 'grant',   name: "Governor's grant",  x: 5, y: 0, w: 2, h: 3, level: 4, cost: 0, gift: true,
-      oldOlives: [[6, 0], [6, 2]] },
-    { id: 'strip',   name: "Neighbor's strip",  x: 0, y: 4, w: 4, h: 2, level: 6, cost: 4000 },
-    { id: 'terrace', name: 'Hillside terrace',  x: 5, y: 3, w: 2, h: 3, level: 8, cost: 10000 },
+    { id: 'home',    name: 'Home plot',         x: 1, y: 1, w: 3, h: 3, level: 1, cost: 0 },
+    { id: 'south',   name: 'South row',         x: 1, y: 4, w: 3, h: 1, level: 2, cost: 200 },
+    { id: 'west',    name: 'West row',          x: 0, y: 1, w: 1, h: 4, level: 3, cost: 500 },
+    { id: 'grant',   name: "Governor's grant",  x: 5, y: 1, w: 2, h: 3, level: 4, cost: 0, gift: true,
+      oldOlives: [[6, 1], [6, 3]] },
+    { id: 'strip',   name: "Neighbor's strip",  x: 0, y: 5, w: 4, h: 2, level: 6, cost: 4000 },
+    { id: 'terrace', name: 'Hillside terrace',  x: 5, y: 4, w: 2, h: 3, level: 8, cost: 10000 },
   ],
 
   // growMin: total grow time in minutes. yield: [1x, 1.5x, 2x]. sell: base price in as.
@@ -247,23 +259,25 @@ const CONFIG = {
     slots: 4, arrivalMinutes: 60, arrivalJitterMinutes: 15, expireHours: 8, dismissCooldownMinutes: 30,
     firstArrivalMinutes: [0, 20, 45, 75],
     oliveLineBonus: 0.2, bucketChance: 0.2,
+    hurryChance: 0.2,          // most visitors wait until served or dismissed; a few are in a hurry (8h)
+    wildlifeLineChance: 0.6,   // a visitor who cares about a creature you hold will usually ask for it,
     lineCountWeights: [50, 35, 15],         // 1, 2, 3 lines
     qtyScaleByTier: { hut: 1, homestead: 1.2, farmstead: 1.4, villa: 1.6 },
     qty: { lettuce: [2,5], mint: [2,4], fava: [3,6], poppy: [2,4], cabbage: [2,4], garlic: [2,5], emmer: [3,8],
            cucumber: [2,4], fig: [2,3], olive: [2,4], wildlife: [1,2], omen: [1,1] },
     types: {
       trader:    { name: 'Marcus',   title: 'Forum stall trader', weight: 25, mult: [1.3, 1.5], renown: [5, 10],  qtyMult: 1.5, olive: .30,
-                   wants: { lettuce: 3, cabbage: 3, emmer: 2, fava: 2, cucumber: 1 } },
+                   wants: { lettuce: 3, cabbage: 3, emmer: 2, fava: 2, cucumber: 1 }, wildlife: ['snail'] },
       healer:    { name: 'Aurelia',  title: 'Village healer',     weight: 18, mult: [1.4, 1.7], renown: [10, 15], qtyMult: 1,   olive: .35,
-                   wants: { mint: 3, garlic: 3, poppy: 1, fig: 1 } },
+                   wants: { mint: 3, garlic: 3, poppy: 1, fig: 1 }, wildlife: ['snail', 'worm', 'lizard'] },
       legionary: { name: 'Old Gaius', title: 'Retired legionary', weight: 17, mult: [1.4, 1.4], renown: [10, 15], qtyMult: 1.2, olive: 0,
-                   wants: { emmer: 4, fava: 2, garlic: 1 }, rareSeedChance: .30, saplingChance: .10 },
+                   wants: { emmer: 4, fava: 2, garlic: 1 }, wildlife: ['sparrow', 'lizard'], rareSeedChance: .30, saplingChance: .10 },
       temple:    { name: 'Tullia',   title: 'Temple attendant',   weight: 15, mult: [1.6, 2.0], renown: [12, 20], qtyMult: 1,   olive: .30,
-                   wants: { worm: 1, snail: 1, bee: 1, cicada: 1, sparrow: 1, lizard: 1, poppy: 1, fig: 1 }, omenLineChance: .15 },
+                   wants: { worm: 1, snail: 1, bee: 1, cicada: 1, sparrow: 1, lizard: 1, poppy: 1, fig: 1 }, omenLineChance: .15, wildlife: ['worm', 'snail', 'bee', 'cicada', 'sparrow', 'lizard'] },
       garland:   { name: 'Flavia',   title: 'Garland maker',      weight: 15, mult: [1.4, 1.6], renown: [8, 12],  qtyMult: 1,   olive: 0,
-                   wants: { poppy: 4, mint: 2 } },
+                   wants: { poppy: 4, mint: 2 }, wildlife: ['bee', 'cicada'] },
       steward:   { name: 'Septimus', title: 'Villa steward',      weight: 10, mult: [2.0, 2.5], renown: [30, 50], qtyMult: 2,   olive: 1, minLevel: 4,
-                   wants: { fig: 1, emmer: 1, cucumber: 1 }, minLines: 2, omenGiftChance: .25 },
+                   wants: { fig: 1, emmer: 1, cucumber: 1 }, minLines: 2, omenGiftChance: .25, hurry: true, wildlife: ['sparrow', 'snail'] },
     },
   },
   market: { rotateHours: 4, rerollsPerDay: 3, buyMarkup: 1.5, dealMarkup: 1.25, dealChance: .3,
@@ -296,6 +310,7 @@ const ART = {
   bucket: '🪣', well: '⛲', shrine: '🏛️', forum: '🏺', store: '🧺', renown: '🏅', coin: '<i class="coin"></i>',
   trader: '🧔', healer: '👵', legionary: '🛡️', temple: '🕯️', garland: '💐', steward: '📜',
   seed: '🌰', sapling: '🌱',
+  gate: '🚪', hut: '🛖', lararium: '🏛️', horreum: '🧺', pines: '🌲', hills: '⛰️', sign: '🪧',
 };
 function art(id) {
   if (ART[id]) return ART[id];
@@ -345,7 +360,15 @@ function freshStats() {
            incomeByCrop: {}, planted: {}, tierCounts: [0, 0, 0] };
 }
 const MIGRATIONS = {
-  // 1: s => { ...convert v1 save to v2...; return s; },
+  // v1 -> v2: a homestead yard row was added on top of the map, so every tile moves down one row.
+  //           Visitors now wait unless they are in a hurry.
+  1: s => {
+    const t = {};
+    for (const [k, v] of Object.entries(s.tiles)) { const [x, y] = k.split(',').map(Number); t[x + ',' + (y + 1)] = v; }
+    s.tiles = t;
+    for (const sl of s.slots) if (sl.order && !sl.order.tutorial) { sl.order.hurry = false; sl.order.expires = null; }
+    return s;
+  },
 };
 function migrate(s) {
   while ((s.schemaVersion || 0) < CONFIG.schemaVersion) {
@@ -692,8 +715,8 @@ const SAY = {
   garland: ['A wedding in the forum! I need blossoms.', 'Garlands for the Floralia, and quickly!', 'Red petals, if you have them. Bright ones.'],
   steward: ["The dominus hosts a dinner. Only the finest will do.", "My master's table expects Venafran olives.", 'A large order from the villa on the hill. We pay well.'],
 };
-// Visitors wait at the gate until you come out to read their tablet; only then does the 8h clock start.
-function seeOrders(S) { for (const s of S.slots) if (s.order && !s.order.expires) s.order.expires = S.now + CONFIG.visitors.expireHours * HOUR; }
+// Most visitors wait until served or sent away. Hurried ones leave 8h after you first see their tablet.
+function seeOrders(S) { for (const s of S.slots) if (s.order && s.order.hurry && !s.order.expires) s.order.expires = S.now + CONFIG.visitors.expireHours * HOUR; }
 function genOrder(S, at) {
   const V = CONFIG.visitors, lvl = level(S);
   const types = Object.entries(V.types).filter(([, v]) => lvl >= (v.minLevel || 1));
@@ -704,6 +727,8 @@ function genOrder(S, at) {
   let n = Math.max(v.minLines || 1, 1 + pickW(S, V.lineCountWeights.map((w, i) => [i, w])));
   const lines = [];
   if (oliveOK && rand(S) < v.olive) lines.push('olive');
+  const held = (v.wildlife || []).filter(id => (S.inv[id] || 0) > 0);
+  if (held.length && rand(S) < V.wildlifeLineChance) lines.push(held[Math.floor(rand(S) * held.length)]);
   if (v.omenLineChance && rand(S) < v.omenLineChance) {
     const om = Object.keys(CONFIG.omens).filter(id => itemUnlocked(S, id));
     if (om.length) lines.push(om[Math.floor(rand(S) * om.length)]);
@@ -719,7 +744,8 @@ function genOrder(S, at) {
     const it = ITEMS[id];
     const range = V.qty[id] || V.qty[it.kind] || [1, 2];
     const big = it.kind === 'crop' ? v.qtyMult * scale : 1;
-    const qty = Math.max(1, Math.round(rint(S, range[0], range[1]) * big));
+    let qty = Math.max(1, Math.round(rint(S, range[0], range[1]) * big));
+    if (it.kind === 'wildlife' && S.inv[id] > 0) qty = Math.min(qty, S.inv[id]); // ask for what you can give
     const c = Math.round(qty * it.value * (mult + (id === 'olive' ? V.oliveLineBonus : 0)));
     coins += c;
     return { id, qty, coins: c };
@@ -729,7 +755,7 @@ function genOrder(S, at) {
   if (v.rareSeedChance && lvl >= 3 && rand(S) < v.rareSeedChance) extras[rand(S) < .5 ? 'seed_cucumber' : 'sapling_fig'] = 1;
   if (v.saplingChance && oliveOK && rand(S) < v.saplingChance) extras.sapling_olive = 1;
   if (v.omenGiftChance && rand(S) < v.omenGiftChance) extras[pickW(S, Object.keys(CONFIG.omens).filter(id => itemUnlocked(S, id)).map(id => [id, 1]))] = 1;
-  return { visitor: vid, lines: L, coins, renown: rint(S, v.renown[0], v.renown[1]), extras, arrived: at, expires: null, // the clock starts when you first see the tablet
+  return { visitor: vid, lines: L, coins, renown: rint(S, v.renown[0], v.renown[1]), extras, arrived: at, expires: null, hurry: v.hurry || rand(S) < V.hurryChance, // a hurried visitor's 8h starts when you first see the tablet
           
            say: SAY[vid][Math.floor(rand(S) * SAY[vid].length)] };
 }
@@ -976,17 +1002,25 @@ if (typeof document !== 'undefined') (function UI() {
         html.push(`<div class="cell river ${bridge ? 'bridge' : ''}" title="${bridge ? 'Footbridge' : 'Volturnus river'}"></div>`); continue;
       }
       const k = key(x, y), t = S.tiles[k], p = plotAt(x, y);
+      const sc = CONFIG.scenery.find(e => e.x === x && e.y === y);
+      if (sc) {
+        html.push(sc.scenic ? `<div class="cell yard scenic"><span class="art">${ART[sc.id]}</span></div>`
+          : `<div class="cell yard" data-act="${sc.act}" role="button" title="${sc.name}"><span class="art">${ART[sc.id]}</span>${sc.name}</div>`);
+        continue;
+      }
       if (!t) {
-        if (!p) { html.push('<div class="cell wild"></div>'); continue; }
-        const sale = nextPlots.has(p.id);
-        let label = '';
-        if (!labelled.has(p.id)) { labelled.add(p.id); label = sale ? `For sale<br>${p.cost}` : p.gift ? `Renown ${p.level}<br>gift` : `Renown ${p.level}`; }
-        html.push(`<div class="cell ghost ${sale ? 'forsale' : ''}" data-act="plot" data-id="${p.id}">${label}</div>`); continue;
+        // Land you don't farm yet is just countryside. A signpost marks land you can buy now.
+        const hill = x > G.riverX ? ' hill' : '';
+        if (p && nextPlots.has(p.id) && !labelled.has(p.id)) {
+          labelled.add(p.id);
+          html.push(`<div class="cell land sign${hill}" data-act="plot" data-id="${p.id}" role="button" title="${p.name} for sale"><span class="art">${ART.sign}</span>${p.cost}</div>`);
+        } else html.push(`<div class="cell land${hill}"></div>`);
+        continue;
       }
       const cls = ['cell', 'tile'];
       const wet = wetSource(S, x, y, S.now), shade = shadeSource(S, x, y);
       if (wet) cls.push('wet'); if (shade) cls.push('shade'); if (t.rich) cls.push('rich');
-      if (villa && !t.crop && !t.well && x <= 3 && y <= 3) cls.push('mosaic');
+      if (villa && !t.crop && !t.well && x <= 3 && y >= 1 && y <= 4) cls.push('mosaic');
       if (k === sel) cls.push('sel');
       if (S.tutorial === 0 && riverside(x) && !t.crop) cls.push('hint');
       let inner = '';
@@ -1035,7 +1069,7 @@ if (typeof document !== 'undefined') (function UI() {
         <div class="rew">${coin(o.coins)} as · ${ART.renown} +${o.renown} ${ex}</div>
         <div class="foot"><button class="btn sm ${all ? 'alt' : ''}" data-act="fill" data-i="${i}" ${all ? '' : 'disabled'}>Deliver</button>
         ${o.tutorial ? '' : `<button class="x" data-act="dismiss" data-i="${i}" title="Send away (slot rests 30m)">✕</button>`}</div>
-        <small style="opacity:.7">${o.tutorial ? 'He will wait for you.' : 'Leaves in ' + fmt(o.expires - S.now)}</small>
+        <small style="opacity:.75">${o.hurry && o.expires ? '⏳ In a hurry · leaves in ' + fmt(o.expires - S.now) : 'Will wait for you'}</small>
       </div></div>`;
     });
     $('#slots').innerHTML = html.join('');
@@ -1048,7 +1082,7 @@ if (typeof document !== 'undefined') (function UI() {
     if (!view) return;
     const body = $('#sheetBody');
     const scroll = $('#sheetInner').scrollTop;
-    body.innerHTML = view.mode === 'tile' ? tileSheet(view.key) : view.mode === 'forum' ? forumSheet() : view.mode === 'store' ? storeSheet() : view.mode === 'plot' ? plotSheet(view.id) : helpSheet();
+    body.innerHTML = view.mode === 'tile' ? tileSheet(view.key) : view.mode === 'forum' ? forumSheet() : view.mode === 'store' ? storeSheet() : view.mode === 'plot' ? plotSheet(view.id) : view.mode === 'shrine' ? shrineSheet() : helpSheet();
     $('#sheetInner').scrollTop = scroll;
   }
   function condLines(k) {
@@ -1139,8 +1173,8 @@ if (typeof document !== 'undefined') (function UI() {
       h += `<div class="sec"><h4>Everyday seeds</h4><div class="list">`;
       for (const [id, c] of Object.entries(CROPS)) {
         if (c.rare || !itemUnlocked(S, id)) continue;
-        h += `<div class="item"><span class="ic">${ART[id]}</span><span class="mid"><b>${c.name} seed</b><small>You have ${S.inv[seedId(id)] || 0}</small></span>
-          <span class="row"><button class="btn ghost sm" data-act="buyseed" data-crop="${id}" data-n="1" ${S.coins >= c.seedCost ? '' : 'disabled'}>1 · ${c.seedCost}</button><button class="btn sm" data-act="buyseed" data-crop="${id}" data-n="5" ${S.coins >= c.seedCost * 5 ? '' : 'disabled'}>5 · ${c.seedCost * 5}</button></span></div>`;
+        h += `<div class="item"><span class="ic">${ART[id]}</span><span class="mid"><b>${c.name} seed</b><small>${c.seedCost} as each · you have ${S.inv[seedId(id)] || 0}</small></span>
+          <span class="row"><button class="btn ghost sm" data-act="buyseed" data-crop="${id}" data-n="1" ${S.coins >= c.seedCost ? '' : 'disabled'}>Buy 1 for ${coin(c.seedCost)}</button><button class="btn sm" data-act="buyseed" data-crop="${id}" data-n="5" ${S.coins >= c.seedCost * 5 ? '' : 'disabled'}>Buy 5 for ${coin(c.seedCost * 5)}</button></span></div>`;
       }
       h += `</div><p class="muted" style="font-size:13px">Cucumber seeds and fig and olive saplings only come from deals, visitors and lucky harvests.</p></div>`;
       h += `<button class="btn ghost" data-act="reroll" ${M.rerolls > 0 ? '' : 'disabled'}>Ask the stalls for new offers (${M.rerolls} left)</button>`;
@@ -1166,12 +1200,20 @@ if (typeof document !== 'undefined') (function UI() {
     let h = `<h3>${ART.store} Horreum</h3><div class="muted">${storeUsed(S)} of ${storeCap(S)} spaces used. A harvest can overfill it once, then you must make room.</div>`;
     h += `<div class="sec"><h4>Goods</h4><div class="list">${goods.map(([id, q]) => {
       const it = ITEMS[id];
-      return `<div class="item"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(it.name)} × ${q}</b><small>Sells for ${it.value} each${need[id] ? ' · visitors want ' + need[id] : ''}</small></span>
+      return `<div class="item"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(it.name)} × ${q}</b><small>Sells for ${it.value} each${need[id] ? ' · visitors want ' + need[id] : ''}${it.kind === 'wildlife' ? ' · wanted by ' + wantedBy(id) : ''}</small></span>
         <span class="row">${it.kind === 'omen' ? `<button class="btn alt sm" data-act="offer" data-id="${id}">Offer</button>` : ''}<button class="btn ghost sm" data-act="sell" data-id="${id}" data-n="1">Sell 1</button><button class="btn sm" data-act="sell" data-id="${id}" data-n="${q}">All · ${q * it.value}</button></span></div>`;
     }).join('') || '<p class="muted">Empty. Time to harvest!</p>'}</div></div>`;
     if (goods.some(([id]) => ITEMS[id].kind === 'omen')) h += `<p class="muted" style="font-size:13px">Offer an omen at the lararium for a favorable hour: +25% points on every tile for 1 hour. Or keep it for the temple attendant.</p>`;
     h += `<div class="sec"><h4>Seeds and tools</h4><div class="list">${other.map(([id, q]) => `<div class="item"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(ITEMS[id].name)}</b></span><span class="end">× ${q}</span></div>`).join('') || '<p class="muted">None.</p>'}</div></div>`;
     return h;
+  }
+  function wantedBy(id) { return Object.values(CONFIG.visitors.types).filter(v => (v.wildlife || []).includes(id)).map(v => v.title.toLowerCase()).join(', '); }
+  function shrineSheet() {
+    const omens = Object.keys(CONFIG.omens).filter(id => S.inv[id] > 0);
+    return `<h3>${ART.lararium} Lararium</h3><div class="muted">The household shrine of your lares</div>
+      <div class="sec">Stored blessing: <b>${fmt(S.shrine)}</b> of ${CONFIG.shrine.capHours}h. It refills ${CONFIG.shrine.rechargeHoursPerDay}h a day, plus ${CONFIG.shrine.perOrderMinutes} minutes for every visitor you serve. Tap a growing crop to spend it.</div>
+      <div class="sec"><h4>Offer an omen</h4>${omens.length ? '<div class="list">' + omens.map(id => `<div class="item"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(ITEMS[id].name)} × ${S.inv[id]}</b><small>${esc(ITEMS[id].lore)}</small></span><button class="btn alt sm" data-act="offer" data-id="${id}">Offer</button></div>`).join('') + '</div>' : '<p class="muted">No omens yet. Owls, woodpeckers and bee swarms turn up rarely at harvest.</p>'}
+      <p class="muted" style="font-size:13px">An offering brings a favorable hour: +25% points on every tile.</p></div>`;
   }
   function plotSheet(id) {
     const p = plotDef(id);
@@ -1186,7 +1228,8 @@ if (typeof document !== 'undefined') (function UI() {
     <div class="sec"><h4>Growth points</h4>Every crop grows in 30 ticks. Each tick earns points, more on a good tile. Reach the marks on the bar for a 1.5x or 2x harvest.</div>
     <div class="sec"><h4>Conditions</h4>Trees shade the tiles north, east and west of them (south stays sunny). Tiles by the river or a well are wet. Harvested beans leave rich soil around them. Each crop likes sun or shade, and water or dry ground.</div>
     <div class="sec"><h4>Neighbors</h4>Poppies bring bees (+20% to each neighbor). Cucumbers climb trees. Garlic wards off every penalty on its neighbors. Bonuses add up to +150% at most.</div>
-    <div class="sec"><h4>Visitors and the Forum</h4>Visitors pay more than the stalls and give renown. Renown unlocks crops, land and the governor's favor. The Forum's deals change every 4 hours.</div>
+    <div class="sec"><h4>Wildlife</h4>Harvests sometimes turn up creatures: worms and snails in wet or leafy beds, bees and cicadas in flowers and herbs, sparrows and lizards in trees and vines. Visitors who care about a creature you hold will ask for it: the healer for snails, worms and lizards, the garland maker for bees, the temple for all of them.</div>
+    <div class="sec"><h4>Visitors and the Forum</h4>Most visitors wait at the gate until you serve them or send them away. A few are in a hurry (⏳). Visitors pay more than the stalls and give renown. Renown unlocks crops, land and the governor's favor. The Forum's deals change every 4 hours.</div>
     <div class="sec"><h4>The lararium</h4>Your household shrine stores up to 6 hours of growth to give to any crop. It refills slowly, and faster with every order you fill. Omens offered there bring a favorable hour.</div>`;
   }
 
@@ -1214,6 +1257,8 @@ if (typeof document !== 'undefined') (function UI() {
       case 'forum': openView({ mode: 'forum', tab: 'seeds' }); tut(4); break;
       case 'store': openView({ mode: 'store' }); break;
       case 'help': openView({ mode: 'help' }); break;
+      case 'shrine': openView({ mode: 'shrine' }); break;
+      case 'gate': document.getElementById('slots').scrollIntoView({ behavior: 'smooth' }); break;
       case 'ftab': view.tab = d.tab; break;
       case 'plant': { const r = plant(S, d.key, d.crop); result(r); if (r.ok) { if (d.crop === 'lettuce') tut(0); closeView(); } break; }
       case 'harvest': { const r = harvest(S, d.key); result(r); if (r.ok) { tut(2); closeView(); } break; }
