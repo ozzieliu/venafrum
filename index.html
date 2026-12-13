@@ -312,11 +312,18 @@ h2,.sec h4,.sheetInner h3{font-family:var(--font-carved);letter-spacing:.1em}
 @media(max-width:420px){.yard:not(.scenic){font-size:7.5px}}
 .yard:not(.scenic):hover{transform:translateY(-2px)}
 .yard:not(.scenic):active{transform:translateY(1px)}
-/* Macellum: three aligned sell columns (1, half, all) */
-.item.sellItem{flex-wrap:wrap}
-.item.sellItem .sell3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%}
-.sell3 .btn{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;min-height:48px;padding:4px 6px}
-.sell3 .btn b{font-size:14px}.sell3 .btn small{font-size:13px;font-weight:normal}
+/* Macellum: slim sell table, column headers 1 / Half / All, price-only buttons */
+.sellTable{background:#fffaf0;border:1px solid var(--plaster3);border-radius:10px;overflow:hidden}
+.sellHead,.sellRow{display:grid;grid-template-columns:28px minmax(0,1fr) repeat(3,60px);gap:6px;align-items:center;padding:3px 8px}
+.sellHead{font:700 12px Georgia,serif;letter-spacing:.06em;text-transform:uppercase;color:var(--terra-d);text-align:center;background:var(--plaster2);padding-top:5px;padding-bottom:5px}
+.sellRow+.sellRow{border-top:1px dotted var(--plaster3)}
+.sellRow .ic{font-size:22px;text-align:center}
+.sellRow .mid{min-width:0;line-height:1.2}
+.sellRow .mid b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sellRow .mid .q{font-weight:normal;color:var(--ink-l)}
+.sellRow .mid small{display:block;font-size:11.5px;color:var(--ink-l);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sellRow .btn{min-height:40px;padding:2px 4px;font-size:14px;white-space:nowrap}
+@media(max-width:380px){.sellHead,.sellRow{grid-template-columns:24px minmax(0,1fr) repeat(3,52px);gap:4px;padding:3px 6px}.sellRow .btn{font-size:13px}}
 .yard .bdg{position:absolute;top:2px;right:3px;min-width:18px;height:18px;border-radius:9px;background:var(--terra);color:#fff;font:bold 11px Georgia,serif;display:flex;align-items:center;justify-content:center;padding:0 4px}
 .mapnote{font-size:13px;text-align:center;margin:8px 0 0}
 
@@ -1632,13 +1639,14 @@ if (typeof document !== 'undefined') (function UI() {
     } else if (tab === 'goods') {
       const goods = Object.entries(S.inv).filter(([id, q]) => ITEMS[id] && ITEMS[id].storable && ITEMS[id].kind !== 'omen' && q > 0);
       const need = orderNeeds(S);
-      h += `<div class="sec"><h4>Sell your harvest</h4><p class="muted" style="font-size:13px;margin:0 0 6px">The macellum pays base price. Visitors at your gate always pay more.</p><div class="list">${goods.map(([id, q]) => {
-        const it = ITEMS[id];
-        const half = Math.floor(q / 2);
-        const sb = (n, label, cls) => `<button class="btn sm ${cls}" data-act="sell" data-id="${id}" data-n="${n}" ${n > 0 ? '' : 'disabled'}><b>${label}${n > 0 ? ' · ' + n : ''}</b><small>${n > 0 ? coin(n * it.value) : '&nbsp;'}</small></button>`;
-        return `<div class="item sellItem"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(it.name)} × ${q}</b><small>${coin(it.value)} each${need[id] ? ' · a visitor wants ' + need[id] : ''}${it.kind === 'wildlife' ? ' · wanted by ' + wantedBy(id) : ''}</small></span>
-          <span class="sell3">${sb(1, 'Sell', 'ghost' + (S.tutorial === 4 ? ' hint' : ''))}${sb(half, 'Half', 'ghost')}${sb(q, 'All', '')}</span></div>`;
-      }).join('') || '<p class="muted">Nothing to sell yet.</p>'}</div></div>`;
+      h += `<div class="sec"><h4>Sell your harvest</h4><p class="muted" style="font-size:13px;margin:0 0 6px">The macellum pays base price. Visitors at your gate always pay more.</p>`;
+      if (!goods.length) h += '<p class="muted">Nothing to sell yet.</p></div>';
+      else h += `<div class="sellTable"><div class="sellHead"><span></span><span></span><span>1</span><span>Half</span><span>All</span></div>${goods.map(([id, q]) => {
+        const it = ITEMS[id], half = Math.floor(q / 2);
+        const note = [need[id] ? 'a visitor wants ' + need[id] : '', it.kind === 'wildlife' ? 'wanted by ' + wantedBy(id) : ''].filter(Boolean).join(' · ');
+        const sb = (n, cls) => `<button class="btn sm ${cls}" data-act="sell" data-id="${id}" data-n="${n}" ${n > 0 ? '' : 'disabled'} aria-label="Sell ${n} ${esc(it.name)}">${n > 0 ? coin(n * it.value) : '–'}</button>`;
+        return `<div class="sellRow"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(it.name)} <span class="q">× ${q}</span></b>${note ? `<small>${note}</small>` : ''}</span>${sb(1, 'ghost' + (S.tutorial === 4 ? ' hint' : ''))}${sb(half, 'ghost')}${sb(q, '')}</div>`;
+      }).join('')}</div></div>`;
       h += `<div class="sec"><h4>Buy goods for orders</h4><div class="list">${M.goods.map((o, i) => offer(o, i, 'goods')).join('')}</div></div>`;
     } else {
       const wl = level(S) >= CONFIG.well.level;
