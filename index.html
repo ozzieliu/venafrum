@@ -358,7 +358,8 @@ const CONFIG = {
   barMax: 620,                          // points shown as a full bar
   mod: { lightMatch: 25, lightMismatch: -25, waterMatch: 25, waterMismatch: -25,
          richSoil: 25, bees: 20, vine: 30, favorable: 25, cap: 150, floor: -50 },
-  bucket: { hours: 4, maxHours: 12, price: 10 },
+  bucket: { hours: 4, maxHours: 12 },  // one water jar wets a tile for 4h
+  jars: { base: 2, perHorreum: 1, refillHours: 3, wellRefillHours: 2 }, // jars refill from the river; no buying water
   shrine: { capHours: 6, rechargeHoursPerDay: 3, perOrderMinutes: 30, startHours: 6 },
   bucketCountsDuringSkip: false,
   favorableHourMinutes: 60,
@@ -462,7 +463,7 @@ for (const [id, c] of Object.entries(CROPS)) {
 }
 for (const [id, w] of Object.entries(CONFIG.wildlife)) defItem(id, { kind: 'wildlife', name: w.name, value: w.value, storable: true, pool: w.pool, unlock: w.unlock });
 for (const [id, o] of Object.entries(CONFIG.omens)) defItem(id, { kind: 'omen', name: o.name, value: o.value, storable: true, unlock: o.unlock, lore: o.lore });
-defItem('bucket', { kind: 'consumable', name: 'Well bucket', value: CONFIG.bucket.price });
+defItem('bucket', { kind: 'consumable', name: 'Water jar', value: 0 }); // id kept as 'bucket' for saves; S.inv.bucket = full jars
 defItem('well', { kind: 'structure', name: 'Well', value: CONFIG.well.cost });
 function seedId(crop) { return (CROPS[crop].type === 'tree' ? 'sapling_' : 'seed_') + crop; }
 
@@ -472,7 +473,7 @@ const ART = {
   tree_fig: '🌳', tree_olive: '🫒', sprout: '🌱', oldOlive: '🌳',
   worm: '🪱', snail: '🐌', bee: '🐝', cicada: '🦗', sparrow: '🐦', lizard: '🦎',
   swarm: '🍯', woodpecker: '🪶', owl: '🦉',
-  bucket: '🪣', well: '⛲', shrine: '🏛️', forum: '🏺', store: '🧺', renown: '🏅', coin: '<i class="coin"></i>',
+  bucket: '🫙', well: '⛲', shrine: '🏛️', forum: '🏺', store: '🧺', renown: '🏅', coin: '<i class="coin"></i>',
   trader: '🧔', healer: '👵', legionary: '🛡️', temple: '🕯️', garland: '💐', steward: '📜',
   seed: '🌰', sapling: '🌱',
   // each crop's tint frames its tile, so beds read at a glance even while everything is a sprout
@@ -586,10 +587,11 @@ function shadeSource(S, x, y) {
 function parched(x) { return x > CONFIG.grid.riverX + 1; }
 function groundOf(S, x, y, t, ignoreBucket) {
   const w = wetSource(S, x, y, t, ignoreBucket);
-  if (w) return { kind: 'wet', label: 'Wet from the ' + w };
+  if (w) return { kind: 'wet', label: 'Wet from the ' + wetName(w) };
   if (parched(x)) return { kind: 'dry', label: 'Dry hillside' };
   return { kind: 'plain', label: 'Plain ground' };
 }
+const wetName = w => w === 'bucket' ? 'water jar' : w;
 function wetSource(S, x, y, t, ignoreBucket) {
   if (riverside(x)) return 'river';
   if (neighbors(S, x, y).some(n => n.t.well)) return 'well';
@@ -663,6 +665,7 @@ function advance(S, t) {
   // shrine recharge
   const capMs = CONFIG.shrine.capHours * HOUR;
   S.shrine = Math.min(capMs, S.shrine + dt * CONFIG.shrine.rechargeHoursPerDay / 24);
+  refillJars(S, t);
   // visitors
   const V = CONFIG.visitors;
   for (const slot of S.slots) {
@@ -794,12 +797,25 @@ const aan = w => (/^[aeiou]/.test(w) ? 'an ' : 'a ') + w;
 function useBucket(S, k) {
   const t = S.tiles[k];
   if (!t || t.well) return fail('No tile.');
-  if (!(S.inv.bucket > 0)) return fail('No well buckets left.');
+  refillJars(S, S.now);
+  if (!(S.inv.bucket > 0)) return fail('No full water jars. ' + (S.jarAt ? 'One refills in about ' + ((m => m >= 60 ? Math.round(m / 60) + 'h' : m + ' min')(Math.max(1, Math.ceil((S.jarAt - S.now) / MIN)))) + '.' : ''));
   const B = CONFIG.bucket, base = Math.max(S.now, t.wetUntil);
   if (base - S.now >= B.maxHours * HOUR) return fail('Already soaked for 12 hours.');
   t.wetUntil = Math.min(S.now + B.maxHours * HOUR, base + B.hours * HOUR);
   addInv(S, 'bucket', -1);
+  refillJars(S, S.now);
   return ok();
+}
+/* Water jars: carried up from the river, one refills at a time. Gifts can overfill. */
+function jarCap(S) { return CONFIG.jars.base + CONFIG.jars.perHorreum * (S.storeLvl || 0); }
+function jarRefillMs(S) { return (Object.values(S.tiles).some(t => t.well) ? CONFIG.jars.wellRefillHours : CONFIG.jars.refillHours) * HOUR; }
+function refillJars(S, t) {
+  const cap = jarCap(S);
+  if ((S.inv.bucket || 0) >= cap) { S.jarAt = 0; return; }
+  const len = jarRefillMs(S);
+  if (!S.jarAt) S.jarAt = S.now + len;
+  while ((S.inv.bucket || 0) < cap && S.jarAt <= t) { addInv(S, 'bucket', 1); S.jarAt += len; }
+  if ((S.inv.bucket || 0) >= cap) S.jarAt = 0;
 }
 function remainingMs(S, t) { return Math.max(0, t.plantedAt + CONFIG.ticksPerCrop * tickLen(t.crop) - S.now); }
 function shrineSkip(S, k, ms) {
@@ -963,7 +979,6 @@ function genMarket(S, at) {
     if (c.rare || lvl < c.unlock) continue;
     pool.push([{ id: seedId(id), qty: M.seedBundle, price: Math.round(c.seedCost * M.seedBundle * M.bundleDiscount), stock: 2, note: 'bundle' }, 3]);
   }
-  pool.push([{ id: 'bucket', qty: 1, price: CONFIG.bucket.price, stock: 3 }, 4]);
   if (lvl >= CROPS.cucumber.unlock) pool.push([{ id: 'seed_cucumber', qty: 2, price: CROPS.cucumber.seedCost * 2, stock: 2, note: 'rare' }, 2]);
   if (lvl >= CROPS.fig.unlock) pool.push([{ id: 'sapling_fig', qty: 1, price: CROPS.fig.seedCost, stock: 1, note: 'rare' }, 2]);
   if (lvl >= CROPS.olive.unlock) pool.push([{ id: 'sapling_olive', qty: 1, price: CROPS.olive.seedCost, stock: 1, note: 'prize' }, M.oliveSaplingWeight]);
@@ -1024,7 +1039,7 @@ function botSession(S, gapH, log) {
   }
   if (level(S) >= 4 && S.market.rerolls > 0 && !S.market.seeds.some(o => o.id === 'sapling_olive' && o.stock > 0) && S.coins > 150) reroll(S);
   S.market.seeds.forEach((o, i) => {
-    const want = (o.id === 'sapling_olive' && S.coins >= o.price + 20) || ((o.id === "sapling_fig" || o.id === "seed_cucumber") && S.coins >= o.price + 60) || (o.id === "bucket" && (S.inv.bucket || 0) < 2 && S.coins >= 40);
+    const want = (o.id === 'sapling_olive' && S.coins >= o.price + 20) || ((o.id === "sapling_fig" || o.id === "seed_cucumber") && S.coins >= o.price + 60);
     while (want && o.stock > 0 && S.coins >= o.price) buyOffer(S, 'seeds', i);
   });
   // 4. omen at the shrine when the field is busy
@@ -1492,8 +1507,8 @@ if (typeof document !== 'undefined') (function UI() {
     const nb = neighbors(S, x, y);
     const out = [];
     out.push(['Light', sh ? 'Shaded by ' + sh : 'Full sun']);
-    out.push(['Water', wet ? 'Wet from the ' + wet + (wet === 'bucket' ? ` (${fmt(t.wetUntil - S.now)} left)` : '') : groundOf(S, x, y, S.now).label]);
-    if (wet !== 'bucket' && t.wetUntil > S.now) out.push(['Bucket', fmt(t.wetUntil - S.now) + ' of extra water']);
+    out.push(['Water', wet ? 'Wet from the ' + wetName(wet) + (wet === 'bucket' ? ` (${fmt(t.wetUntil - S.now)} left)` : '') : groundOf(S, x, y, S.now).label]);
+    if (wet !== 'bucket' && t.wetUntil > S.now) out.push(['Water jar', fmt(t.wetUntil - S.now) + ' of extra water']);
     out.push(['Soil', t.richActive ? 'Rich (feeding this crop)' : t.rich ? 'Rich, ready for the next crop' : 'Ordinary']);
     const bees = nb.filter(n => n.t.crop && CROPS[n.t.crop].flowering).length;
     const notes = [];
@@ -1538,7 +1553,7 @@ if (typeof document !== 'undefined') (function UI() {
   function tileSheet(k) {
     const t = S.tiles[k], [x, y] = k.split(',').map(Number), N = CONFIG.ticksPerCrop, T = CONFIG.thresholds;
     const info = !!view.info;
-    if (t.well) return `<h3>${ART.well} Well</h3>${tileChips(k)}<p>This well keeps its four neighbors wet.</p><button class="btn ghost" data-act="liftwell" data-key="${k}">Pick up the well</button>`;
+    if (t.well) return `<h3>${ART.well} Well</h3>${tileChips(k)}<p>This well keeps its four neighbors wet, and your water jars refill every ${CONFIG.jars.wellRefillHours}h.</p><button class="btn ghost" data-act="liftwell" data-key="${k}">Pick up the well</button>`;
     if (t.crop) {
       const c = CROPS[t.crop], ripe = t.ticks >= N;
       const m = computeMods(S, x, y, t.crop, S.now);
@@ -1588,8 +1603,9 @@ if (typeof document !== 'undefined') (function UI() {
     return h;
   }
   function waterBtn(k) {
-    const n = S.inv.bucket || 0;
-    return `<button class="btn ghost sm" data-act="bucket" data-key="${k}" ${n ? '' : 'disabled'} title="Wet for 4h, stacks to 12h">${ART.bucket} Water (${n})</button>`;
+    const n = S.inv.bucket || 0, cap = jarCap(S);
+    const tip = n ? 'Wet for 4h, stacks to 12h' : 'Next jar refills in ' + fmt(Math.max(0, S.jarAt - S.now));
+    return `<button class="btn ghost sm" data-act="bucket" data-key="${k}" ${n ? '' : 'disabled'} title="${tip}">${ART.bucket} Water (${n}/${cap})</button>`;
   }
   function forumSheet() {
     const tab = view.tab || 'seeds', M = S.market;
@@ -1618,7 +1634,7 @@ if (typeof document !== 'undefined') (function UI() {
       h += `<div class="sec"><h4>Buy goods for orders</h4><div class="list">${M.goods.map((o, i) => offer(o, i, 'goods')).join('')}</div></div>`;
     } else {
       const wl = level(S) >= CONFIG.well.level;
-      h += `<div class="sec"><h4>Structures</h4><div class="item"><span class="ic">${ART.well}</span><span class="mid"><b>Well</b><small>${wl ? 'Place on an empty tile. Wets its 4 neighbors forever.' : 'Needs renown ' + CONFIG.well.level}${S.inv.well ? ' · ' + S.inv.well + ' waiting to be placed' : ''}</small></span><button class="btn sm" data-act="buywell" ${wl && S.coins >= CONFIG.well.cost ? '' : 'disabled'}>${coin(CONFIG.well.cost)}</button></div></div>`;
+      h += `<div class="sec"><h4>Structures</h4><div class="item"><span class="ic">${ART.well}</span><span class="mid"><b>Well</b><small>${wl ? 'Place on an empty tile. Wets its 4 neighbors forever, and water jars refill faster.' : 'Needs renown ' + CONFIG.well.level}${S.inv.well ? ' · ' + S.inv.well + ' waiting to be placed' : ''}</small></span><button class="btn sm" data-act="buywell" ${wl && S.coins >= CONFIG.well.cost ? '' : 'disabled'}>${coin(CONFIG.well.cost)}</button></div></div>`;
       h += `<div class="sec"><h4>Land</h4><div class="list">${CONFIG.plots.filter(p => p.id !== 'home').map(p => {
         const own = S.plots.includes(p.id);
         return `<div class="item ${own ? 'dis' : ''}"><span class="ic">🧭</span><span class="mid"><b>${p.name} (${p.w}x${p.h})</b><small>${own ? 'Yours' : p.gift ? 'A gift from the governor at renown ' + p.level : 'Renown ' + p.level}</small></span>${!own && !p.gift ? `<button class="btn sm" data-act="buyplot" data-id="${p.id}" ${canBuyPlot(S, p.id) && S.coins >= p.cost ? '' : 'disabled'}>${coin(p.cost)}</button>` : ''}</div>`;
@@ -1628,10 +1644,12 @@ if (typeof document !== 'undefined') (function UI() {
   }
   function storeSheet() {
     const goods = Object.entries(S.inv).filter(([id, q]) => ITEMS[id] && ITEMS[id].storable && q > 0);
-    const other = Object.entries(S.inv).filter(([id, q]) => ITEMS[id] && !ITEMS[id].storable && q > 0);
+    const other = Object.entries(S.inv).filter(([id, q]) => ITEMS[id] && !ITEMS[id].storable && id !== 'bucket' && q > 0);
+    const jn = S.inv.bucket || 0, jc = jarCap(S), hasWell = Object.values(S.tiles).some(t => t.well);
     const need = orderNeeds(S), u = CONFIG.storehouse.upgrades[S.storeLvl];
     let h = `<h3>${ART.store} Horreum</h3><div class="muted">${storeUsed(S)} of ${storeCap(S)} spaces used. A harvest can overfill it once, then you must make room by delivering or selling at the Forum.</div>`;
-    h += `<div class="sec"><div class="item"><span class="ic">🔨</span><span class="mid"><b>Enlarge the horreum</b><small>${u ? `Room for ${u.add} more goods` : 'Fully built'}</small></span>${u ? `<button class="btn sm" data-act="upgrade" ${S.coins >= u.cost ? '' : 'disabled'}>Build for ${coin(u.cost)}</button>` : ''}</div></div>`;
+    h += `<div class="sec"><div class="item"><span class="ic">🔨</span><span class="mid"><b>Enlarge the horreum</b><small>${u ? `Room for ${u.add} more goods and one more water jar` : 'Fully built'}</small></span>${u ? `<button class="btn sm" data-act="upgrade" ${S.coins >= u.cost ? '' : 'disabled'}>Build for ${coin(u.cost)}</button>` : ''}</div></div>`;
+    h += `<div class="sec"><h4>${ART.bucket} Water jars</h4><div class="item"><span class="ic">${ART.bucket}</span><span class="mid"><b>${jn} of ${jc} full</b><small>${jn >= jc ? 'All full.' : 'Next one is carried up from the river in ' + fmt(Math.max(0, S.jarAt - S.now)) + '.'} Each jar wets a dry tile for 4h. ${hasWell ? 'Your well refills a jar every ' + CONFIG.jars.wellRefillHours + 'h.' : 'A jar refills every ' + CONFIG.jars.refillHours + 'h; a well speeds this to ' + CONFIG.jars.wellRefillHours + 'h.'}</small></span></div></div>`;
     h += `<div class="sec"><h4>Goods</h4><div class="list">${goods.map(([id, q]) => {
       const it = ITEMS[id];
       return `<div class="item"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(it.name)} × ${q}</b><small>Worth ${it.value} each${need[id] ? ' · a visitor wants ' + need[id] : ''}${it.kind === 'wildlife' ? ' · wanted by ' + wantedBy(id) : ''}</small></span>${it.kind === 'omen' ? `<button class="btn alt sm" data-act="shrine">Offer</button>` : ''}</div>`;
@@ -1659,7 +1677,7 @@ if (typeof document !== 'undefined') (function UI() {
   function helpSheet() {
     return `<h3>How to farm in Venafrum</h3>
     <div class="sec"><h4>Growth points</h4>Every crop grows in 30 ticks. Each tick earns points, more on a good tile. Reach the marks on the bar for a 1.5x or 2x harvest.</div>
-    <div class="sec"><h4>Conditions</h4>Trees shade the tiles north, east and west of them (south stays sunny). Tiles by the river or a well are wet. Harvested beans leave rich soil around them. Each crop likes sun or shade, and water or dry ground.</div>
+    <div class="sec"><h4>Conditions</h4>Trees shade the tiles north, east and west of them (south stays sunny). Tiles by the river or a well are wet. Water jars wet any other tile for 4h; they refill from the river on their own. Harvested beans leave rich soil around them. Each crop likes sun or shade, and water or dry ground.</div>
     <div class="sec"><h4>Neighbors</h4>Poppies bring bees (+20% to each neighbor). Cucumbers climb trees. Garlic wards off every penalty on its neighbors. Bonuses add up to +150% at most.</div>
     <div class="sec"><h4>Wildlife</h4>Harvests sometimes turn up creatures: worms and snails in wet or leafy beds, bees and cicadas in flowers and herbs, sparrows and lizards in trees and vines. Visitors who care about a creature you hold will ask for it: the healer for snails, worms and lizards, the garland maker for bees, the temple for all of them.</div>
     <div class="sec"><h4>Visitors and the Forum</h4>Most visitors wait at the gate until you serve them or send them away. A few are in a hurry (⏳). Visitors pay more than the stalls and give renown. Renown unlocks crops, land and the governor's favor. The Forum's deals change every 4 hours.</div>
