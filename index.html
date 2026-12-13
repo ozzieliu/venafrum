@@ -312,6 +312,11 @@ h2,.sec h4,.sheetInner h3{font-family:var(--font-carved);letter-spacing:.1em}
 @media(max-width:420px){.yard:not(.scenic){font-size:7.5px}}
 .yard:not(.scenic):hover{transform:translateY(-2px)}
 .yard:not(.scenic):active{transform:translateY(1px)}
+/* Macellum: three aligned sell columns (1, half, all) */
+.item.sellItem{flex-wrap:wrap}
+.item.sellItem .sell3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%}
+.sell3 .btn{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;min-height:48px;padding:4px 6px}
+.sell3 .btn b{font-size:14px}.sell3 .btn small{font-size:13px;font-weight:normal}
 .yard .bdg{position:absolute;top:2px;right:3px;min-width:18px;height:18px;border-radius:9px;background:var(--terra);color:#fff;font:bold 11px Georgia,serif;display:flex;align-items:center;justify-content:center;padding:0 4px}
 .mapnote{font-size:13px;text-align:center;margin:8px 0 0}
 
@@ -1372,7 +1377,7 @@ if (typeof document !== 'undefined') (function UI() {
     $('#top').innerHTML = `<div class="slab">
       <div class="title"><h1><span class="lat" data-w="venafrum" role="button" tabindex="0">VENAFRVM</span></h1><span class="tier"><span class="rname">${TIER_NAME[tier(S)]}</span> · ${clock}${MULT > 1 ? ' · ' + MULT + 'x' : ''}<br>${RUX.dateHTML(S.now)}${fav}</span></div>
       <div class="ledger">
-        <div class="stat"><small>Bronze</small><b>${coin(S.coins)} <span style="font-weight:normal;font-size:12px">as</span></b></div>
+        <div class="stat"><small>Bronze</small><b>${coin(S.coins)}</b></div>
         <div class="stat"><small>Renown ${toRoman(lv)}</small><b>${S.renown}${sp.hi ? ' / ' + sp.hi : ''}</b><div class="meter"><i style="width:${sp.hi ? 100 * (S.renown - sp.lo) / (sp.hi - sp.lo) : 100}%"></i></div></div>
         <div class="stat"><small>Horreum</small><b>${used} / ${cap}</b><div class="meter ${used >= cap ? 'full' : ''}"><i style="width:${Math.min(100, 100 * used / cap)}%"></i></div></div>
         <div class="stat"><small>Lararium</small><b>${fmt(S.shrine)}</b><div class="meter"><i style="width:${100 * S.shrine / shCap}%"></i></div></div>
@@ -1482,7 +1487,7 @@ if (typeof document !== 'undefined') (function UI() {
         <div class="who"><span class="av">${ART[o.visitor]}</span><div><b>${esc(o.name || V.name)}</b><small>${esc(o.title || V.title)}</small></div></div>
         <div class="say">“${esc(o.say)}”</div>
         <ul>${lines}</ul>
-        <div class="rew">${coin(o.coins)} as · ${ART.renown} +${o.renown} ${ex}</div>
+        <div class="rew">${coin(o.coins)} · ${ART.renown} +${o.renown} ${ex}</div>
         <div class="foot"><button class="btn sm ${all ? 'alt' : ''}" data-act="fill" data-i="${i}" ${all ? '' : 'disabled'}>Deliver</button>
         ${o.tutorial ? '' : `<button class="x" data-act="dismiss" data-i="${i}" title="Send away (slot rests 30m)">✕</button>`}</div>
         <small style="opacity:.75">${o.hurry && o.expires ? '⏳ In a hurry · leaves in ' + fmt(o.expires - S.now) : 'Will wait for you'}</small>
@@ -1619,7 +1624,7 @@ if (typeof document !== 'undefined') (function UI() {
       h += `<div class="sec"><h4>Everyday seeds</h4><div class="list">`;
       for (const [id, c] of Object.entries(CROPS)) {
         if (c.rare || !itemUnlocked(S, id)) continue;
-        h += `<div class="item"><span class="ic">${ART[id]}</span><span class="mid"><b>${c.name} seed</b><small>${c.seedCost} as each · you have ${S.inv[seedId(id)] || 0}</small></span>
+        h += `<div class="item"><span class="ic">${ART[id]}</span><span class="mid"><b>${c.name} seed</b><small>${coin(c.seedCost)} each · you have ${S.inv[seedId(id)] || 0}</small></span>
           <span class="row"><button class="btn ghost sm" data-act="buyseed" data-crop="${id}" data-n="1" ${S.coins >= c.seedCost ? '' : 'disabled'}>Buy 1 for ${coin(c.seedCost)}</button><button class="btn sm" data-act="buyseed" data-crop="${id}" data-n="5" ${S.coins >= c.seedCost * 5 ? '' : 'disabled'}>Buy 5 for ${coin(c.seedCost * 5)}</button></span></div>`;
       }
       h += `</div><p class="muted" style="font-size:13px">Cucumber seeds and fig and olive saplings only come from deals, visitors and lucky harvests.</p></div>`;
@@ -1629,8 +1634,10 @@ if (typeof document !== 'undefined') (function UI() {
       const need = orderNeeds(S);
       h += `<div class="sec"><h4>Sell your harvest</h4><p class="muted" style="font-size:13px;margin:0 0 6px">The macellum pays base price. Visitors at your gate always pay more.</p><div class="list">${goods.map(([id, q]) => {
         const it = ITEMS[id];
-        return `<div class="item"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(it.name)} × ${q}</b><small>${it.value} as each${need[id] ? ' · a visitor wants ' + need[id] : ''}${it.kind === 'wildlife' ? ' · wanted by ' + wantedBy(id) : ''}</small></span>
-          <span class="row"><button class="btn ghost sm ${S.tutorial === 4 ? 'hint' : ''}" data-act="sell" data-id="${id}" data-n="1">Sell 1 for ${coin(it.value)}</button>${q > 1 ? `<button class="btn sm" data-act="sell" data-id="${id}" data-n="${q}">All for ${coin(q * it.value)}</button>` : ''}</span></div>`;
+        const half = Math.floor(q / 2);
+        const sb = (n, label, cls) => `<button class="btn sm ${cls}" data-act="sell" data-id="${id}" data-n="${n}" ${n > 0 ? '' : 'disabled'}><b>${label}${n > 0 ? ' · ' + n : ''}</b><small>${n > 0 ? coin(n * it.value) : '&nbsp;'}</small></button>`;
+        return `<div class="item sellItem"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(it.name)} × ${q}</b><small>${coin(it.value)} each${need[id] ? ' · a visitor wants ' + need[id] : ''}${it.kind === 'wildlife' ? ' · wanted by ' + wantedBy(id) : ''}</small></span>
+          <span class="sell3">${sb(1, 'Sell', 'ghost' + (S.tutorial === 4 ? ' hint' : ''))}${sb(half, 'Half', 'ghost')}${sb(q, 'All', '')}</span></div>`;
       }).join('') || '<p class="muted">Nothing to sell yet.</p>'}</div></div>`;
       h += `<div class="sec"><h4>Buy goods for orders</h4><div class="list">${M.goods.map((o, i) => offer(o, i, 'goods')).join('')}</div></div>`;
     } else {
@@ -1672,7 +1679,7 @@ if (typeof document !== 'undefined') (function UI() {
     let h = `<h3>${esc(p.name)}</h3><div class="muted">${p.w} × ${p.h} tiles</div><div class="sec">`;
     if (p.gift) h += `The governor rewards farmers of good renown. Reach renown ${p.level} and this plot across the river is yours, with two old olive trees.`;
     else if (level(S) < p.level) h += `Reach renown ${p.level} to buy this land for ${p.cost} as.`;
-    else h += `<button class="btn" data-act="buyplot" data-id="${p.id}" ${S.coins >= p.cost ? '' : 'disabled'}>Buy for ${p.cost} as</button>`;
+    else h += `<button class="btn" data-act="buyplot" data-id="${p.id}" ${S.coins >= p.cost ? '' : 'disabled'}>Buy for ${coin(p.cost)}</button>`;
     return h + '</div>';
   }
   function helpSheet() {
