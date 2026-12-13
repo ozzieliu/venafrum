@@ -487,7 +487,7 @@ i.la{text-decoration:underline dotted;cursor:help}
     }
     function sceneHtml(sc, foot) {
       const gift = sc.gift ? `<div class="st-gift">Gift: ${Object.entries(sc.gift).map(([id, n]) => `${art(id)} ${n} ${esc(itemName(id))}`).join(', ')}</div>` : '';
-      return `<div class="st-scroll" role="dialog" aria-label="${esc(sc.title)}"><div class="st-kicker">${esc(sc.kicker)}</div><div class="st-title">${esc(sc.title)}</div>${sc.lines.map(lineHtml).join('')}${gift}<div class="st-row">${foot}</div></div>`;
+      return `<div class="st-scroll papyrus papyrus-rolled" role="dialog" aria-label="${esc(sc.title)}"><div class="st-kicker">${esc(sc.kicker)}</div><div class="st-title">${esc(sc.title)}</div>${sc.lines.map(lineHtml).join('')}${gift}<div class="st-row">${foot}</div></div>`;
     }
     function show(html, m) { mode = m; layer.innerHTML = html; layer.classList.remove('hidden'); }
     function hide() { mode = null; layer.classList.add('hidden'); layer.innerHTML = ''; }
@@ -495,7 +495,7 @@ i.la{text-decoration:underline dotted;cursor:help}
     function templeHtml(S) {
       const d = donations(S); if (!d) return null;
       const f = d.fe.f;
-      return `<div class="st-scroll"><div class="st-kicker">${esc(f.name)} · day ${roman(d.fe.day)} of ${roman(d.fe.days)}</div><div class="st-title">${esc(f.temple)}</div>
+      return `<div class="st-scroll papyrus papyrus-rolled"><div class="st-kicker">${esc(f.name)} · day ${roman(d.fe.day)} of ${roman(d.fe.days)}</div><div class="st-title">${esc(f.temple)}</div>
         <p style="margin:0 0 6px">Spare bronze becomes renown. Each gift can be given once a day while the festival lasts.</p>
         <div class="st-gifts">${d.gifts.map(g => `<div><span><b>${rich(g.name)}</b><small>${esc(g.desc)} +${g.renown} renown.</small></span>
           <button class="st-btn" data-st="donate" data-id="${g.id}" ${g.given || S.coins < g.price ? 'disabled' : ''}>${g.given ? 'Given' : ART.coin + ' ' + g.price}</button></div>`).join('')}</div>
@@ -507,7 +507,7 @@ i.la{text-decoration:underline dotted;cursor:help}
         return `<button class="st-ch" data-st="reread" data-id="${id}">Caput ${roman(n)} · ${esc(D.chapters[n].title)}</button>`; });
       const fests = st.seen.filter(id => id.startsWith('fest:')).map(id => { const [, fid, yr] = id.split(':'), f = D.festivals.find(x => x.id === fid);
         return f ? `<button class="st-ch" data-st="reread" data-id="${id}">${esc(f.name)}, ${yr}</button>` : ''; });
-      return `<div class="st-scroll"><div class="st-kicker">Liber</div><div class="st-title">The farm's chronicle</div>${chs.join('') || '<p>Nothing written yet.</p>'}${fests.join('')}
+      return `<div class="st-scroll papyrus papyrus-rolled"><div class="st-kicker">Liber</div><div class="st-title">The farm's chronicle</div>${chs.join('') || '<p>Nothing written yet.</p>'}${fests.join('')}
         <p style="font-size:13px;color:#6b5a48">A new chapter opens at each renown level. Festivals follow the real Roman calendar.</p><div class="st-row"><button class="ghost" data-st="close">Close</button></div></div>`;
     }
 
