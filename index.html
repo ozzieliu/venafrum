@@ -311,7 +311,7 @@ h2,.sec h4,.sheetInner h3{font-family:var(--font-carved);letter-spacing:.1em}
 .mapnote{font-size:13px;text-align:center;margin:8px 0 0}
 
 /* ---- Latin glossary ---- */
-.lat{border-bottom:1.5px dotted currentColor;cursor:help;padding:2px 0}
+.lat,.la[data-gloss]{border-bottom:1.5px dotted currentColor;cursor:help;padding:2px 0}
 .gloss{position:fixed;z-index:50;max-width:min(280px,90vw);padding:10px 12px;border-radius:4px;font-size:14px;line-height:1.35;color:var(--papyrus-ink);box-shadow:0 6px 16px rgba(40,25,10,.35);animation:tin .15s}
 .gloss.hidden{display:none}
 .gloss b{font-family:var(--font-carved);letter-spacing:.05em}
@@ -1126,7 +1126,7 @@ function simulate(days = 3, opts = {}) {
    ROMAN UX  (owner: Roman UX thread, branch v02-ux)
    Pure helpers (work in node too): toRoman, romanDate, GLOSSARY.
    DOM pieces (browser only): RUX.scroll(scene), RUX.proclaim(text),
-   glossary popovers, Roman date toggle. Other roles may call:
+   glossary popovers (also for story markup <i class="la" data-gloss="..">), Roman date toggle. Other roles may call:
      RUX.scroll({ title, speaker, role, avatar, lines: [..], button }) -> Promise
      RUX.proclaim(text)            level-up notice "posted in the forum"
      GLOSSARY.word = 'meaning'     add a Latin word; it gets a dotted underline everywhere
@@ -1205,7 +1205,7 @@ const RUX = (typeof document === 'undefined') ? null : (function RomanUX() {
     return reCache;
   }
   function skip(el) {
-    if (!el || el.closest('.lat,button,a,input,textarea,select,script,style,.gloss,[data-nogloss],#debug')) return true;
+    if (!el || el.closest('.lat,.la,button,a,input,textarea,select,script,style,.gloss,[data-nogloss],#debug')) return true;
     const a = el.closest('[data-act]');
     return !!(a && a.id !== 'sheet');
   }
@@ -1234,7 +1234,7 @@ const RUX = (typeof document === 'undefined') ? null : (function RomanUX() {
   }
   let pop = null, popTimer = 0;
   function showGloss(el) {
-    const w = el.dataset.w, mean = GLOSSARY[w];
+    const w = el.dataset.w, mean = el.dataset.gloss || GLOSSARY[w];
     if (!mean) return;
     if (!pop) { pop = document.createElement('div'); pop.className = 'gloss papyrus hidden'; pop.setAttribute('role', 'tooltip'); document.body.appendChild(pop); }
     pop.innerHTML = `<b>${escH(el.textContent)}</b>: ${escH(mean)}`;
@@ -1287,7 +1287,7 @@ const RUX = (typeof document === 'undefined') ? null : (function RomanUX() {
 
   /* ---- events ---- */
   document.addEventListener('click', e => {
-    const lat = e.target.closest('.lat');
+    const lat = e.target.closest('.lat,.la[data-gloss]');
     if (lat) { e.stopPropagation(); e.preventDefault(); showGloss(lat); return; }
     hideGloss();
     const r = e.target.closest('[data-rux]');
@@ -1295,7 +1295,7 @@ const RUX = (typeof document === 'undefined') ? null : (function RomanUX() {
     if (r && r.dataset.rux === 'ok' && layer && layer._done) { e.stopPropagation(); layer._done(); return; }
   }, true);
   document.addEventListener('keydown', e => {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('lat')) { e.preventDefault(); showGloss(e.target); }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && (e.target.classList.contains('lat') || e.target.dataset.gloss)) { e.preventDefault(); showGloss(e.target); }
   });
   // Re-gloss whatever the game re-renders.
   const mo = new MutationObserver(recs => {
