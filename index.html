@@ -1409,5 +1409,712 @@ if (typeof document !== 'undefined') (function UI() {
   Object.assign(window, { venafrum: { get state() { return S; }, CONFIG, ITEMS, ART, simulate, act, botSession, level, storeUsed, storeCap, render: renderAll, setMult: m => { MULT = m; } } });
 })();
 </script>
+<!-- ===== ART3D: low-poly 3D diorama (art thread). Code between these markers only. ===== -->
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}</script>
+<script type="module">
+/* ======================================================================
+   ART3D: low-poly three.js diorama of the farm (v0.2).
+   Self-contained. It reads the emoji grid (#field) that renderField()
+   already draws, so the game code needs no changes:
+     - each #field child is one cell, in row order (CONFIG.grid.w wide)
+     - classes used: river bridge grove yard scenic land hill sign tile
+                     wet shade rich mosaic sel hint ripe
+     - a tap on the canvas clicks the matching #field cell
+   The emoji grid stays in the DOM (visually hidden) as the fallback,
+   and is shown again with "Simple graphics" or when WebGL is missing.
+   Debug: window.venafrum3d.setHour(h) pins the time of day.
+   ====================================================================== */
+import * as THREE from 'three';
+
+const PREF_KEY = 'venafrum.gfx';
+const V = window.venafrum;
+const field = document.getElementById('field');
+const wrap = document.getElementById('fieldWrap');
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function wantSimple() { try { return localStorage.getItem(PREF_KEY) === 'simple'; } catch (e) { return false; } }
+function setPref(v) { try { localStorage.setItem(PREF_KEY, v); } catch (e) {} }
+function webglOK() {
+  try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) { return false; }
+}
+
+/* ---------- styles ---------- */
+const css = document.createElement('style');
+css.textContent = `
+#field3d{position:relative;width:100%;max-width:640px;margin:0 auto;aspect-ratio:1/1;border-radius:14px;overflow:hidden;box-shadow:inset 0 0 0 3px var(--olive-d,#4b5824);touch-action:manipulation}
+#field3d canvas{display:block;width:100%;height:100%;cursor:pointer}
+#field3d .f3-labs{position:absolute;inset:0;pointer-events:none}
+.f3-lab{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:1px;font:bold 9px/1 Georgia,serif;color:#fff8ec;text-shadow:0 1px 2px #000,0 0 3px #000;white-space:nowrap}
+.f3-lab .pbar{position:relative;width:100%;height:5px;background:rgba(0,0,0,.45);border-radius:3px}
+.f3-lab .pbar s{top:-1px;bottom:-1px;width:1px}
+.f3-lab.tilelab span{opacity:.9}
+.f3-lab.yardname{font-size:9px;padding:1px 4px;border-radius:5px;background:rgba(58,44,32,.55);text-shadow:none}
+.f3-lab.cost{font-size:12px}
+body.gfx3d #field{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;overflow:hidden!important;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+body:not(.gfx3d) #field3d{display:none}
+`;
+document.head.appendChild(css);
+
+/* ---------- toggle in the footer ---------- */
+const footer = document.querySelector('footer');
+const toggle = document.createElement('button');
+toggle.type = 'button';
+function labelToggle() { toggle.textContent = document.body.classList.contains('gfx3d') ? 'Simple graphics' : '3D graphics'; }
+if (footer) { footer.appendChild(document.createTextNode(' · ')); footer.appendChild(toggle); }
+toggle.addEventListener('click', () => {
+  if (document.body.classList.contains('gfx3d')) { setPref('simple'); stop(); }
+  else { setPref('3d'); start(); }
+  labelToggle();
+});
+
+
+/* ======================================================================
+   geometry helpers: every model is merged into ONE mesh with vertex
+   colours, so a tile costs one draw call.
+   ====================================================================== */
+let three; // lazily built world
+
+const GEO = {};
+const g = (k, f) => GEO[k] || (GEO[k] = f());
+const box = () => g('box', () => new THREE.BoxGeometry(1, 1, 1));
+const cyl = (seg = 6) => g('cyl' + seg, () => new THREE.CylinderGeometry(1, 1, 1, seg));
+const cone = (seg = 6) => g('cone' + seg, () => new THREE.ConeGeometry(1, 1, seg));
+const ico = (d = 0) => g('ico' + d, () => new THREE.IcosahedronGeometry(1, d));
+const oct = () => g('oct', () => new THREE.OctahedronGeometry(1));
+const dod = () => g('dod', () => new THREE.DodecahedronGeometry(1));
+const tcyl = (seg = 6) => g('tcyl' + seg, () => new THREE.CylinderGeometry(.6, 1, 1, seg)); // tapered trunk
+
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+/** Parts list: P(geo, colour, [x,y,z], [sx,sy,sz], [rx,ry,rz]) */
+function P(list, geo, color, pos, scl = [1, 1, 1], rot = [0, 0, 0]) {
+  if (typeof scl === 'number') scl = [scl, scl, scl];
+  _e.set(rot[0], rot[1], rot[2]); _q.setFromEuler(_e);
+  _m.compose(_p.set(pos[0], pos[1], pos[2]), _q, _s.set(scl[0], scl[1], scl[2]));
+  list.push({ geo, color, m: _m.clone() });
+}
+function merge(parts) {
+  let n = 0;
+  const gs = parts.map(pt => { const ge = (pt.geo.index ? pt.geo.toNonIndexed() : pt.geo.clone()).applyMatrix4(pt.m); n += ge.attributes.position.count; return ge; });
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), c = new THREE.Color();
+  let o = 0;
+  gs.forEach((ge, i) => {
+    const a = ge.attributes.position.array; pos.set(a, o * 3);
+    c.set(parts[i].color);
+    for (let v = 0; v < a.length / 3; v++) { col[(o + v) * 3] = c.r; col[(o + v) * 3 + 1] = c.g; col[(o + v) * 3 + 2] = c.b; }
+    o += a.length / 3; ge.dispose();
+  });
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  out.computeVertexNormals(); // non-indexed, so normals are flat: the low-poly look
+  return out;
+}
+/** tiny seeded random, so every tile keeps its own look between rebuilds */
+function rng(seed) { let s = (seed * 9301 + 49297) % 233280 || 1; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
+/** lay out n x n plants in a bed of `span` width, calling fn(x, z, r) */
+function bed(parts, n, span, seed, fn) {
+  const r = rng(seed), st = span / n;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++)
+    fn(-span / 2 + st * (i + .5) + (r() - .5) * st * .3, -span / 2 + st * (j + .5) + (r() - .5) * st * .3, r);
+}
+
+/* ---------- palette ---------- */
+const C = {
+  grass: '#8f9a4e', grass2: '#7d8a43', grassE: '#87944a', earth: '#d3bd8f', soilDry: '#9a7650', soilWet: '#5e4a3a', soilRich: '#3d2a18',
+  soilSide: '#6f5236', cliff: '#7a5c3e', cliff2: '#664a31', stone: '#bdb3a0', stone2: '#9c917e', plaster: '#efe4cc', plaster2: '#d9c7a6',
+  terra: '#b4552d', terra2: '#963f1f', wood: '#8a5a32', wood2: '#6b4426', thatch: '#c8a063', cypress: '#2f4a2a', cypress2: '#3d5c34',
+  pine: '#4f6b35', trunk: '#5b3d26', water: '#5f9bb0', hill: '#8a9758', hill2: '#a2aa6d', mountain: '#94a3a8',
+};
+
+/* ======================================================================
+   models
+   ====================================================================== */
+const MODEL = {};
+function model(key, build) { return MODEL[key] || (MODEL[key] = merge(build())); }
+
+function cypress(L, x, z, h, r) {
+  P(L, cyl(5), C.trunk, [x, .06, z], [.04, .12, .04]);
+  P(L, cone(6), C.cypress, [x, .1 + h / 2, z], [r, h, r]);
+  P(L, cone(6), C.cypress2, [x, .1 + h * .62, z], [r * .7, h * .7, r * .7], [0, .5, 0]);
+}
+function umbrellaPine(L, x, z, s) {
+  P(L, tcyl(5), C.trunk, [x, .35 * s, z], [.05 * s, .7 * s, .05 * s], [0, 0, .1]);
+  P(L, ico(0), C.pine, [x + .03, .78 * s, z], [.36 * s, .13 * s, .32 * s]);
+  P(L, ico(0), '#5d7a3f', [x - .12 * s, .72 * s, z + .1 * s], [.22 * s, .1 * s, .2 * s]);
+}
+function roofGable(L, x, y, z, w, d, h, color) {
+  // triangular prism along x
+  const geo = g('prism', () => { const s = new THREE.Shape(); s.moveTo(-.5, 0); s.lineTo(.5, 0); s.lineTo(0, 1); s.lineTo(-.5, 0);
+    const ge = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }); ge.translate(0, 0, -.5); ge.rotateY(Math.PI / 2); return ge; });
+  P(L, geo, color, [x, y, z], [w, h, d]);
+}
+const BUILD = {
+  gate: () => { const L = [];
+    P(L, box(), C.stone, [-.3, .25, .15], [.12, .5, .12]); P(L, box(), C.stone, [.3, .25, .15], [.12, .5, .12]);
+    P(L, box(), C.terra, [0, .54, .15], [.8, .08, .18]);
+    P(L, box(), C.wood, [-.14, .2, .15], [.24, .36, .04], [0, -.5, 0]); P(L, box(), C.wood, [.14, .2, .15], [.24, .36, .04], [0, .5, 0]);
+    for (const sx of [-1, 1]) for (let i = 0; i < 2; i++) P(L, box(), C.wood2, [sx * (.42 + i * .02), .12, -.1 - i * .2], [.04, .24, .04]);
+    P(L, box(), C.wood2, [-.43, .18, -.2], [.03, .03, .32]); P(L, box(), C.wood2, [.43, .18, -.2], [.03, .03, .32]);
+    return L; },
+  hut: () => { const L = [];
+    P(L, box(), C.plaster, [0, .2, 0], [.72, .4, .56]);
+    P(L, box(), C.plaster2, [0, .02, 0], [.76, .04, .6]);
+    roofGable(L, 0, .4, 0, .86, .7, .26, C.terra);
+    P(L, box(), C.wood2, [.1, .13, .285], [.14, .26, .02]);
+    P(L, box(), '#ffcf7a', [-.2, .24, .285], [.1, .08, .02]); // window: lamplit at night
+    P(L, box(), C.stone2, [-.25, .62, -.1], [.08, .14, .08]); // chimney
+    P(L, cyl(6), C.terra2, [.34, .08, .3], [.06, .16, .06]); // amphora by the door
+    return L; },
+  lararium: () => { const L = [];
+    P(L, box(), C.stone, [0, .06, 0], [.6, .12, .6]);
+    P(L, box(), C.stone2, [0, .14, .28], [.3, .04, .1]);
+    for (const [x, z] of [[-.2, .2], [.2, .2], [-.2, -.2], [.2, -.2]]) P(L, cyl(6), '#f3ecdc', [x, .35, z], [.045, .42, .045]);
+    P(L, box(), C.plaster, [0, .1 + .48, 0], [.56, .06, .56]);
+    roofGable(L, 0, .61, 0, .6, .6, .18, C.terra);
+    P(L, box(), C.plaster2, [0, .22, -.05], [.16, .2, .14]); // altar
+    P(L, cone(5), '#ffb347', [0, .36, -.05], [.03, .08, .03]); // flame
+    return L; },
+  horreum: () => { const L = [];
+    P(L, box(), C.stone2, [0, .05, 0], [.82, .1, .7]);
+    P(L, box(), C.plaster, [0, .3, 0], [.78, .42, .64]);
+    for (const x of [-.25, 0, .25]) P(L, box(), C.wood2, [x, .38, .325], [.06, .1, .02]);
+    P(L, box(), C.wood, [0, .2, .325], [.2, .28, .02]);
+    roofGable(L, 0, .51, 0, .9, .78, .22, C.terra);
+    P(L, cyl(7), C.thatch, [.36, .1, .4], [.09, .2, .09]); P(L, cyl(7), C.thatch, [.2, .07, .45], [.07, .14, .07]);
+    return L; },
+  pines: () => { const L = []; umbrellaPine(L, -.15, .05, 1); umbrellaPine(L, .22, -.2, .8); return L; },
+  hills: () => { const L = [];
+    P(L, ico(0), C.hill, [0, .05, -.1], [.5, .35, .4]); P(L, ico(0), C.hill2, [.25, .02, .15], [.3, .2, .3]);
+    P(L, dod(), C.stone2, [-.25, .05, .25], .08); return L; },
+  generic: () => { const L = []; P(L, box(), C.plaster, [0, .2, 0], [.5, .4, .5]); roofGable(L, 0, .4, 0, .6, .6, .2, C.terra); return L; },
+  well: () => { const L = [];
+    P(L, cyl(8), C.stone, [0, .13, 0], [.24, .26, .24]); P(L, cyl(8), '#2c4b5a', [0, .265, 0], [.18, .01, .18]);
+    P(L, box(), C.wood, [-.22, .38, 0], [.04, .5, .04]); P(L, box(), C.wood, [.22, .38, 0], [.04, .5, .04]);
+    P(L, cyl(5), C.wood2, [0, .52, 0], [.025, .48, .025], [0, 0, Math.PI / 2]);
+    roofGable(L, 0, .62, 0, .56, .34, .14, C.terra);
+    P(L, cyl(6), C.wood2, [0, .38, 0], [.05, .08, .05]);
+    return L; },
+  sign: () => { const L = [];
+    P(L, box(), C.wood2, [0, .25, 0], [.05, .5, .05]);
+    P(L, box(), C.wood, [0, .44, .03], [.44, .2, .04], [0, 0, -.06]);
+    P(L, box(), '#f1dfae', [0, .44, .055], [.36, .13, .01], [0, 0, -.06]);
+    return L; },
+};
+
+/* ---------- crops: stage 0 sprout, 1 growing, 2 ripe ---------- */
+const CROP = {
+  lettuce(L, s, seed) {
+    bed(L, 2, .62, seed, (x, z, r) => {
+      if (s === 0) { P(L, oct(), '#8fc23a', [x - .03, .04, z], [.06, .02, .03], [0, r() * 3, .4]); P(L, oct(), '#a6d24a', [x + .03, .04, z], [.06, .02, .03], [0, r() * 3, -.4]); return; }
+      const R = s === 1 ? .1 : .16;
+      for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + r(); P(L, ico(0), '#7fb332', [x + Math.cos(a) * R * .6, R * .35, z + Math.sin(a) * R * .6], [R * .6, R * .35, R * .45], [0, -a, .5]); }
+      P(L, ico(0), '#c6ea5c', [x, R * .55, z], [R * .55, R * .5, R * .55]);
+    }); },
+  mint(L, s, seed) {
+    bed(L, 3, .66, seed, (x, z, r) => {
+      const h = [.06, .14, .22][s];
+      P(L, box(), '#3b6b3f', [x, h / 2, z], [.015, h, .015]);
+      for (let k = 0; k <= s; k++) { const y = h * (.45 + k * .25); P(L, oct(), '#2f8f6f', [x - .03, y, z], [.04, .015, .025], [0, r(), .3]); P(L, oct(), '#2fb39a', [x + .03, y, z], [.04, .015, .025], [0, r(), -.3]); }
+      if (s === 2) P(L, oct(), '#7fd8b8', [x, h + .02, z], [.025, .03, .025]);
+    }); },
+  fava(L, s, seed) {
+    bed(L, 2, .6, seed, (x, z, r) => {
+      const h = [.08, .3, .42][s];
+      for (const dx of [-.06, .06]) {
+        P(L, box(), '#4a6f1c', [x + dx, h / 2, z], [.02, h, .02]);
+        for (let k = 0; k < 1 + s * 2; k++) P(L, oct(), '#5b8a2a', [x + dx + (k % 2 ? .04 : -.04), h * (.3 + k * .14), z], [.045, .015, .03], [0, r() * 3, 0]);
+        if (s === 1) P(L, ico(0), '#f6f1e4', [x + dx, h * .8, z + .02], .025);
+        if (s === 2) for (let k = 0; k < 3; k++) P(L, cyl(5), '#7aa83a', [x + dx + (k - 1) * .035, h * (.45 + k * .12), z + .03], [.018, .11, .018], [.2, 0, (k - 1) * .5]);
+      }
+    }); },
+  poppy(L, s, seed) {
+    bed(L, 3, .66, seed, (x, z, r) => {
+      if (s === 0) { P(L, oct(), '#7a9a4a', [x, .03, z], [.05, .015, .03], [0, r() * 3, 0]); return; }
+      const h = s === 1 ? .16 : .24;
+      P(L, box(), '#6f8f45', [x, h / 2, z], [.012, h, .012], [r() * .2 - .1, 0, r() * .2 - .1]);
+      P(L, oct(), '#7a9a4a', [x, .03, z], [.05, .015, .03], [0, r() * 3, 0]);
+      if (s === 1) P(L, ico(0), '#8aa858', [x, h, z], .03);
+      else { P(L, cone(6), '#e2453a', [x, h + .02, z], [.07, -.07, .07]); P(L, ico(0), '#2b1d1d', [x, h + .03, z], .02); }
+    }); },
+  cabbage(L, s, seed) {
+    bed(L, 2, .6, seed, (x, z, r) => {
+      const R = [.06, .12, .17][s];
+      for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 + r(); P(L, ico(0), '#6fa58f', [x + Math.cos(a) * R * .7, R * .3, z + Math.sin(a) * R * .7], [R * .6, R * .25, R * .5], [0, -a, .6]); }
+      if (s > 0) P(L, ico(1), s === 2 ? '#a7d3c0' : '#8cc7a6', [x, R * .55, z], R * (s === 2 ? .72 : .45));
+    }); },
+  garlic(L, s, seed) {
+    bed(L, 3, .64, seed, (x, z, r) => {
+      const h = [.08, .18, .24][s];
+      for (let k = 0; k < 3; k++) P(L, cone(4), s === 2 ? (k ? '#8a9a3a' : '#b9a84a') : '#5f8a3a', [x, h / 2, z], [.018, h, .018], [(r() - .5) * .5, 0, (r() - .5) * .5]);
+      if (s === 2) P(L, ico(0), '#f4ecdc', [x, .03, z], [.05, .04, .05]);
+    }); },
+  emmer(L, s, seed) {
+    bed(L, 4, .7, seed, (x, z, r) => {
+      const h = [.07, .22, .32][s], col = s === 2 ? '#e2b13c' : s === 1 ? '#7a9a3a' : '#8ab04a';
+      for (let k = 0; k < 2; k++) {
+        const ox = (k - .5) * .04, lean = (r() - .5) * .25;
+        P(L, box(), col, [x + ox, h / 2, z], [.012, h, .012], [0, 0, lean]);
+        if (s > 0) P(L, box(), s === 2 ? '#f0c95a' : '#9ab64a', [x + ox - Math.sin(lean) * h / 2, h + .03, z], [.025, .07, .025], [0, 0, lean]);
+      }
+    }); },
+  cucumber(L, s, seed) {
+    const r = rng(seed);
+    for (const x of [-.22, .22]) { P(L, box(), C.wood, [x, .22, -.12], [.03, .44, .03], [.25, 0, 0]); P(L, box(), C.wood, [x, .22, .12], [.03, .44, .03], [-.25, 0, 0]); }
+    P(L, box(), C.wood, [0, .42, 0], [.5, .025, .025]);
+    if (s === 0) { for (const x of [-.15, .15]) P(L, oct(), '#5aa05a', [x, .04, 0], [.06, .02, .04], [0, r() * 3, 0]); return L; }
+    const reach = s === 1 ? .22 : .4;
+    for (const z of [-.08, .08]) for (let k = 0; k < (s === 1 ? 4 : 7); k++) {
+      const x = -.2 + r() * .4, y = .05 + r() * reach;
+      P(L, oct(), k % 2 ? '#2e7d3e' : '#3c9a4a', [x, y, z * (1 - y)], [.07, .02, .06], [Math.sign(z) * 1.1, r() * 3, 0]);
+    }
+    if (s === 1) P(L, ico(0), '#f2d43a', [.05, .2, .06], .025);
+    if (s === 2) for (let k = 0; k < 4; k++) P(L, cyl(6), '#1f7a3a', [-.18 + k * .12, .14 + r() * .12, (k % 2 ? .07 : -.07)], [.035, .16, .035], [.15, 0, .2]);
+  },
+  fig(L, s, seed, old) {
+    if (s === 0) { P(L, box(), C.trunk, [0, .1, 0], [.025, .2, .025]); for (const a of [0, 2.1, 4.2]) P(L, oct(), '#4d7a2a', [Math.cos(a) * .05, .2, Math.sin(a) * .05], [.06, .015, .04], [0, a, 0]); return; }
+    const k = s === 1 ? .7 : 1;
+    P(L, tcyl(5), C.trunk, [0, .2 * k, 0], [.06 * k, .4 * k, .06 * k]);
+    P(L, tcyl(5), C.trunk, [.08 * k, .38 * k, 0], [.035 * k, .2 * k, .035 * k], [0, 0, -.8]);
+    P(L, ico(0), '#4d7a2a', [0, .55 * k, 0], [.36 * k, .22 * k, .34 * k]);
+    P(L, ico(0), '#5d8a35', [.15 * k, .62 * k, .08], [.22 * k, .16 * k, .22 * k]);
+    P(L, ico(0), '#426b24', [-.16 * k, .5 * k, -.06], [.2 * k, .15 * k, .2 * k]);
+    if (s === 2) { const r = rng(seed); for (let i = 0; i < 7; i++) { const a = r() * 6.28; P(L, ico(0), '#7d3f92', [Math.cos(a) * .3, .44 + r() * .18, Math.sin(a) * .26 + .04], .035); } }
+  },
+  olive(L, s, seed, old) {
+    if (s === 0 && !old) { P(L, box(), C.trunk, [0, .1, 0], [.022, .2, .022]); for (const a of [0, 1.6, 3.2, 4.8]) P(L, oct(), '#9aa86a', [Math.cos(a) * .05, .17 + a * .01, Math.sin(a) * .05], [.06, .012, .025], [0, a, 0]); return; }
+    const k = old ? 1.18 : s === 1 ? .72 : 1, tw = old ? 1.6 : 1;
+    P(L, tcyl(5), '#6b5a48', [-.03, .14 * k, 0], [.07 * k * tw, .3 * k, .07 * k * tw], [0, 0, .25]);
+    P(L, tcyl(5), '#6b5a48', [.02, .36 * k, 0], [.05 * k * tw, .22 * k, .05 * k * tw], [0, 0, -.35]);
+    P(L, tcyl(5), '#5e4f3f', [-.08 * k, .34 * k, .02], [.03 * k, .18 * k, .03 * k], [0, 0, .7]);
+    P(L, ico(0), '#8f9c62', [0, .55 * k, 0], [.34 * k, .17 * k, .32 * k]);
+    P(L, ico(0), '#a3ae74', [.16 * k, .6 * k, -.05], [.2 * k, .12 * k, .2 * k]);
+    P(L, ico(0), '#7f8c55', [-.17 * k, .5 * k, .06], [.2 * k, .12 * k, .18 * k]);
+    if (s === 2) { const r = rng(seed); for (let i = 0; i < 10; i++) { const a = r() * 6.28; P(L, ico(0), i % 3 ? '#3b3528' : '#9aa63a', [Math.cos(a) * .3 * k, (.44 + r() * .14) * k, (Math.sin(a) * .26 + .05) * k], .025); } }
+  },
+};
+function genericCrop(L, s, seed, tint) {
+  bed(L, 2, .6, seed, (x, z, r) => {
+    const R = [.05, .1, .15][s];
+    P(L, ico(0), '#6f9a3a', [x, R * .5, z], [R, R * .6, R]);
+    if (s === 2) P(L, ico(0), tint || '#c9a04a', [x, R * 1.1, z], R * .5);
+  });
+}
+function cropGeo(id, stage, variant, old) {
+  return model(`crop:${id}:${stage}:${variant}:${old ? 1 : 0}`, () => {
+    const L = [], f = CROP[id];
+    if (f) f(L, stage, 17 + variant * 31, old); else genericCrop(L, stage, 17 + variant * 31, V.ART.tint && V.ART.tint[id]);
+    return L;
+  });
+}
+
+/* ---------- critters for wildlife finds ---------- */
+function critterGeo(id) {
+  const kind = { sparrow: 'bird', woodpecker: 'bird', owl: 'owl', snail: 'snail', worm: 'worm', bee: 'bee', swarm: 'bee', cicada: 'bee', lizard: 'lizard' }[id] || 'bird';
+  return model('critter:' + kind, () => { const L = [];
+    if (kind === 'bird' || kind === 'owl') {
+      const b = kind === 'owl' ? '#8a6a48' : '#8a6a4a';
+      P(L, ico(0), b, [0, .1, 0], [.07, .06, .09]); P(L, ico(0), kind === 'owl' ? '#a88a62' : '#6b4f36', [0, .16, .06], .045);
+      P(L, cone(4), '#e0a030', [0, .16, .11], [.012, .04, .012], [Math.PI / 2, 0, 0]);
+      P(L, oct(), '#5b4430', [-.07, .11, -.01], [.02, .03, .07]); P(L, oct(), '#5b4430', [.07, .11, -.01], [.02, .03, .07]);
+      P(L, box(), '#5b4430', [0, .09, -.1], [.04, .01, .06], [.4, 0, 0]);
+    } else if (kind === 'snail') {
+      P(L, ico(0), '#9a6a3a', [0, .07, -.02], [.06, .06, .05]); P(L, ico(0), '#c79a5a', [0, .07, -.02], [.035, .035, .055]);
+      P(L, box(), '#b7a88a', [0, .015, .03], [.04, .03, .14]); P(L, box(), '#b7a88a', [-.01, .05, .1], [.006, .04, .006]); P(L, box(), '#b7a88a', [.01, .05, .1], [.006, .04, .006]);
+    } else if (kind === 'worm') {
+      for (let i = 0; i < 5; i++) P(L, ico(0), '#d98a8a', [Math.sin(i) * .03, .02, i * .03 - .06], .02);
+    } else if (kind === 'bee') {
+      P(L, ico(0), '#e8b83a', [0, .2, 0], [.04, .035, .055]); P(L, box(), '#2b2116', [0, .2, -.01], [.082, .072, .012]);
+      P(L, oct(), '#ffffff', [-.04, .24, 0], [.04, .005, .025]); P(L, oct(), '#ffffff', [.04, .24, 0], [.04, .005, .025]);
+    } else if (kind === 'lizard') {
+      P(L, box(), '#6f9a3a', [0, .02, 0], [.04, .025, .14]); P(L, cone(4), '#6f9a3a', [0, .02, -.13], [.015, .12, .015], [-Math.PI / 2, 0, 0]);
+      P(L, ico(0), '#7fb04a', [0, .03, .08], .025);
+    }
+    return L; });
+}
+
+/* ======================================================================
+   world
+   ====================================================================== */
+function buildWorld() {
+  const CONFIG = V.CONFIG, G = CONFIG.grid;
+  const host = document.createElement('div'); host.id = 'field3d';
+  const labs = document.createElement('div'); labs.className = 'f3-labs';
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  host.appendChild(renderer.domElement); host.appendChild(labs);
+  renderer.domElement.setAttribute('aria-hidden', 'true');
+  field.parentNode.insertBefore(host, field);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 1, .5, 80);
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const W = G.w, H = G.h, ox = (W - 1) / 2, oz = (H - 1) / 2;
+  const at = (x, y) => [x - ox, y - oz];
+  const BED = .1; // tile bed height
+
+  // lights
+  const hemi = new THREE.HemisphereLight('#cfe3f0', '#6b5a3a', 1.2);
+  const sun = new THREE.DirectionalLight('#fff6e8', 2);
+  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 30 }); sun.shadow.bias = -.0008; sun.shadow.normalBias = .02;
+  scene.add(hemi, sun, sun.target);
+  const lamp = new THREE.PointLight('#ffb060', 0, 3.5, 1.6);
+  const hutSc = CONFIG.scenery.find(e => e.id === 'hut');
+  if (hutSc) { const [x, z] = at(hutSc.x, hutSc.y); lamp.position.set(x - .2, .35, z + .45); }
+  scene.add(lamp);
+
+  // diorama block, cut by the river channel
+  const static_ = [];
+  const mx = .3, mzN = 1.15, mzS = .3; // margins
+  const west = G.riverX - ox - .5, east = west + 1;
+  const x0 = -ox - .5 - mx, x1 = ox + .5 + mx, z0 = -oz - .5 - mzN, z1 = oz + .5 + mzS, D = .7;
+  P(static_, box(), C.grass, [(x0 + west) / 2, -.04, (z0 + z1) / 2], [west - x0, .08, z1 - z0]);
+  P(static_, box(), C.grassE, [(east + x1) / 2, -.04, (z0 + z1) / 2], [x1 - east, .08, z1 - z0]);
+  P(static_, box(), C.cliff, [(x0 + west) / 2, -.08 - D / 2, (z0 + z1) / 2], [west - x0, D, z1 - z0]);
+  P(static_, box(), C.cliff, [(east + x1) / 2, -.08 - D / 2, (z0 + z1) / 2], [x1 - east, D, z1 - z0]);
+  P(static_, box(), C.cliff2, [(west + east) / 2, -.3 - (D - .22) / 2, (z0 + z1) / 2], [1, D - .22, z1 - z0]);
+  // banks: stones and reeds
+  const rs = rng(7);
+  for (let z = z0 + .2; z < z1; z += .32) for (const side of [-1, 1]) {
+    const bx = (side < 0 ? west : east) - side * .02;
+    P(static_, dod(), rs() < .5 ? C.stone : C.stone2, [bx, -.02, z + rs() * .2], [.07 + rs() * .05, .05, .07 + rs() * .05], [rs(), rs(), 0]);
+    if (rs() < .45) for (let k = 0; k < 3; k++) P(static_, box(), '#6f7f3a', [bx + side * .06 + (rs() - .5) * .06, .08, z + rs() * .2], [.012, .2 + rs() * .1, .012], [(rs() - .5) * .3, 0, (rs() - .5) * .3]);
+  }
+  // north backdrop: hills and mountains on the margin
+  const hr = rng(11);
+  for (let i = 0; i < 9; i++) {
+    const x = x0 + .3 + i * (x1 - x0 - .6) / 8, h = .35 + hr() * .45;
+    if (Math.abs(x - (west + east) / 2) < .6) continue;
+    P(static_, ico(0), i % 2 ? C.hill : C.hill2, [x, 0, z0 + .45 + hr() * .15], [.55 + hr() * .3, h, .45]);
+  }
+  for (let i = 0; i < 5; i++) { const x = x0 + .6 + i * 1.6 + hr() * .4; if (Math.abs(x - (west + east) / 2) < .6) continue; cypress(static_, x, z0 + .8 + hr() * .15, .5 + hr() * .3, .09); }
+  // a few cypresses on the west margin, round the grove
+  for (let z = -oz; z <= oz; z += 1.3) cypress(static_, x0 + .2, z + .3, .55, .08);
+  const staticMesh = new THREE.Mesh(merge(static_), mat);
+  staticMesh.receiveShadow = true; staticMesh.castShadow = true;
+  scene.add(staticMesh);
+
+  // river: a gently moving water strip
+  const wgeo = new THREE.PlaneGeometry(.96, z1 - z0, 3, 28); wgeo.rotateX(-Math.PI / 2);
+  const water = new THREE.Mesh(wgeo, new THREE.MeshPhongMaterial({ color: C.water, flatShading: true, shininess: 80, specular: '#e8f4ff', transparent: true, opacity: .92 }));
+  water.position.set((west + east) / 2, -.09, (z0 + z1) / 2); water.receiveShadow = true;
+  const wbase = Float32Array.from(wgeo.attributes.position.array);
+  scene.add(water);
+
+  // overlays (textures drawn once)
+  function stripeTex() {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+    x.fillStyle = 'rgba(30,30,20,.35)'; x.fillRect(0, 0, 64, 64); x.strokeStyle = 'rgba(30,30,20,.55)'; x.lineWidth = 7;
+    for (let i = -64; i < 128; i += 16) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 64, 64); x.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  function mosaicTex() {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { x.fillStyle = (i + j) % 2 ? '#c9a46a' : '#efe3c8'; x.fillRect(i * 8, j * 8, 8, 8); }
+    x.strokeStyle = '#a8794a'; x.lineWidth = 6; x.strokeRect(0, 0, 64, 64);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; return t;
+  }
+  const quad = new THREE.PlaneGeometry(.9, .9).rotateX(-Math.PI / 2);
+  const shadeMat = new THREE.MeshBasicMaterial({ map: stripeTex(), transparent: true, depthWrite: false });
+  const wetMat = new THREE.MeshLambertMaterial({ color: '#3a8cf0', transparent: true, opacity: .38, depthWrite: false });
+  const mosaicMat = new THREE.MeshLambertMaterial({ map: mosaicTex() });
+  const selMat = new THREE.MeshBasicMaterial({ color: '#b4552d' });
+  const hintMat = new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true });
+  const glowMat = new THREE.MeshBasicMaterial({ color: '#fff3b0', transparent: true, opacity: .3, depthWrite: false, blending: THREE.AdditiveBlending });
+  const frameGeo = (() => { const L = []; for (const [x, z, w, d] of [[0, -.47, 1, .06], [0, .47, 1, .06], [-.47, 0, .06, 1], [.47, 0, .06, 1]]) P(L, box(), '#fff', [x, 0, z], [w, .03, d]); return merge(L); })();
+  const glowGeo = new THREE.CircleGeometry(.4, 16).rotateX(-Math.PI / 2);
+  const bedGeo = model('bed', () => { const L = []; P(L, box(), '#fff', [0, BED / 2, 0], [.92, BED, .92]); return L; });
+  const furrowGeo = model('furrows', () => { const L = []; for (const z of [-.25, 0, .25]) P(L, box(), '#fff', [0, BED + .01, z], [.8, .025, .06]); return L; });
+  const yardGeo = model('yard', () => { const L = []; P(L, box(), C.earth, [0, .01, 0], [1.02, .02, 1.02]); return L; });
+  const tuftGeo = [0, 1, 2].map(v => model('tuft' + v, () => { const L = [], r = rng(5 + v * 13);
+    for (let i = 0; i < 4; i++) { const x = (r() - .5) * .8, z = (r() - .5) * .8;
+      if (r() < .25) P(L, dod(), C.stone2, [x, .02, z], .05); else for (let k = 0; k < 3; k++) P(L, cone(3), r() < .5 ? '#a2aa5a' : '#6f7f3a', [x + (k - 1) * .03, .05, z], [.02, .1 + r() * .05, .02], [(k - 1) * .3, 0, 0]); }
+    if (r() < .6) P(L, ico(0), ['#f2d43a', '#e2453a', '#f6f1e4'][v], [(r() - .5) * .6, .05, (r() - .5) * .6], .03);
+    return L; }));
+  const bridgeGeo = model('bridge', () => { const L = [];
+    for (let i = 0; i < 7; i++) { const x = -.45 + i * .15, y = .04 + Math.sin((i / 6) * Math.PI) * .08; P(L, box(), i % 2 ? C.wood : C.wood2, [x, y, 0], [.14, .04, .5]); }
+    for (const z of [-.24, .24]) { P(L, box(), C.wood2, [0, .2, z], [1, .03, .03]); for (const x of [-.45, 0, .45]) P(L, box(), C.wood2, [x, .12, z], [.03, .2, .03]); }
+    return L; });
+  const soilMats = {}, soilMat = col => soilMats[col] || (soilMats[col] = new THREE.MeshLambertMaterial({ color: col, flatShading: true }));
+  const furrowMats = {}, furrowMat = col => furrowMats[col] || (furrowMats[col] = new THREE.MeshLambertMaterial({ color: new THREE.Color(col).multiplyScalar(.82) }));
+  const richGeo = model('rich', () => { const L = [], r = rng(3); for (let i = 0; i < 14; i++) P(L, box(), '#fff', [(r() - .5) * .8, BED + .006, (r() - .5) * .8], [.05, .012, .05], [0, r() * 3, 0]); return L; });
+  const richMat = new THREE.MeshLambertMaterial({ color: C.soilRich });
+
+  /* ----- cells ----- */
+  const cells = [];   // per index: { sig, group, crop, sway, glow, hint }
+  const pickables = [];
+  const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BED);
+
+  function readCell(el, i) {
+    const c = el.classList, x = i % W, y = (i / W) | 0;
+    const kind = c.contains('river') ? (c.contains('bridge') ? 'bridge' : 'river') : c.contains('grove') ? 'grove' : c.contains('yard') ? 'yard'
+      : c.contains('sign') ? 'sign' : c.contains('tile') ? 'tile' : 'land';
+    const d = { el, i, x, y, kind, hill: c.contains('hill'), scenic: c.contains('scenic'), sel: c.contains('sel'), hint: c.contains('hint') };
+    if (kind === 'yard') { const sc = CONFIG.scenery.find(e => e.x === x && e.y === y); d.id = sc ? sc.id : 'generic'; d.name = sc && !sc.scenic ? sc.name : ''; }
+    if (kind === 'sign') d.cost = (el.textContent || '').trim();
+    if (kind === 'tile') {
+      const t = V.state.tiles[el.dataset.key] || {}, N = CONFIG.ticksPerCrop;
+      Object.assign(d, { key: el.dataset.key, wet: c.contains('wet'), shade: c.contains('shade'), rich: c.contains('rich'), mosaic: c.contains('mosaic'), well: !!t.well,
+        crop: t.crop || null, old: !!t.old, ripe: !!t.crop && t.ticks >= N, stage: !t.crop ? -1 : t.ticks >= N ? 2 : t.ticks < N / 3 ? 0 : 1 });
+      const pb = el.querySelector('.pbar'), tk = el.querySelector('.tick');
+      d.lab = (pb ? pb.outerHTML : '') + (tk ? `<span>${tk.textContent}</span>` : '');
+    }
+    d.sig = [kind, d.hill, d.id, d.wet, d.shade, d.rich, d.mosaic, d.well, d.crop, d.stage, d.old, d.sel, d.hint].join('|');
+    return d;
+  }
+
+  function buildCell(d) {
+    const grp = new THREE.Group(); const [px, pz] = at(d.x, d.y); grp.position.set(px, 0, pz);
+    const add = (geo, m, o = {}) => { const me = new THREE.Mesh(geo, m); me.castShadow = o.cast !== false; me.receiveShadow = true; me.userData.cell = d.i; if (o.y) me.position.y = o.y; if (o.ry) me.rotation.y = o.ry; grp.add(me); return me; };
+    const info = { sway: null, glow: null, hint: null };
+    const v = (d.x * 7 + d.y * 3) % 3;
+    switch (d.kind) {
+      case 'bridge': add(bridgeGeo, mat, { y: -.02 }); break;
+      case 'grove': { const L = []; cypress(L, -.18, -.1, .9 + v * .1, .13); cypress(L, .2, .22, .7, .11); add(model('grove' + v, () => L), mat); break; }
+      case 'yard': add(yardGeo, mat, { cast: false }); add(model('b:' + d.id, BUILD[d.id] || BUILD.generic), mat); break;
+      case 'sign': add(tuftGeo[v], mat, { cast: false }); add(model('b:sign', BUILD.sign), mat, { ry: -.3 }); break;
+      case 'land': add(tuftGeo[v], mat, { cast: false }); break;
+      case 'tile': {
+        const soil = d.wet ? C.soilWet : C.soilDry;
+        add(bedGeo, d.mosaic ? mosaicMat : soilMat(soil), { cast: false });
+        if (!d.mosaic) add(furrowGeo, furrowMat(soil), { cast: false });
+        if (d.rich) add(richGeo, richMat, { cast: false });
+        if (d.wet) add(quad, wetMat, { y: BED + .02, cast: false }).renderOrder = 2;
+        if (d.shade) add(quad, shadeMat, { y: BED + .025, cast: false }).renderOrder = 3;
+        if (d.well) add(model('b:well', BUILD.well), mat, { y: BED });
+        if (d.crop) {
+          const piv = new THREE.Group(); piv.position.y = BED; grp.add(piv);
+          const me = new THREE.Mesh(cropGeo(d.crop, d.stage, v, d.old), mat); me.castShadow = true; me.userData.cell = d.i; piv.add(me);
+          info.sway = piv; info.tree = CROPS()[d.crop] && CROPS()[d.crop].type === 'tree';
+          if (d.ripe) info.glow = add(glowGeo, glowMat.clone(), { y: BED + .03, cast: false });
+        }
+        if (d.sel) add(frameGeo, selMat, { y: BED + .02, cast: false });
+        else if (d.hint) info.hint = add(frameGeo, hintMat, { y: BED + .02, cast: false });
+        break;
+      }
+    }
+    // an invisible pick box makes the whole tile easy to tap
+    const pick = new THREE.Mesh(g('pick', () => new THREE.BoxGeometry(1, .3, 1).translate(0, .15, 0)), new THREE.MeshBasicMaterial({ visible: false }));
+    pick.userData.cell = d.i; grp.add(pick);
+    grp.traverse(o => { if (o.isMesh && o.userData.cell !== undefined) pickables.push(o); });
+    return Object.assign(info, { group: grp });
+  }
+  const CROPS = () => CONFIG.crops;
+
+  /* ----- labels (HTML on top of the canvas) ----- */
+  const labEls = [];
+  function labelFor(d) {
+    if (d.kind === 'yard' && d.name) return { cls: 'yardname', html: d.name, dz: .42, dy: .02 };
+    if (d.kind === 'sign') return { cls: 'cost', html: d.cost + ' as', dz: .05, dy: .62 };
+    if (d.kind === 'tile' && d.lab) return { cls: 'tilelab', html: d.lab, dz: .4, dy: BED };
+    return null;
+  }
+  const _v = new THREE.Vector3();
+  function placeLabels() {
+    const w = host.clientWidth, h = host.clientHeight;
+    const tw = (() => { _v.set(-.5, BED, 0).project(camera); const a = _v.x; _v.set(.5, BED, 0).project(camera); return (_v.x - a) / 2 * w; })();
+    cells.forEach((c, i) => {
+      const L = c && c.lab, el = labEls[i];
+      if (!L) { if (el) el.style.display = 'none'; return; }
+      let e = el; if (!e) { e = labEls[i] = document.createElement('div'); labs.appendChild(e); }
+      e.style.display = '';
+      if (e.className !== 'f3-lab ' + L.cls) e.className = 'f3-lab ' + L.cls;
+      if (e._html !== L.html) { e.innerHTML = L.html; e._html = L.html; }
+      const [px, pz] = at(c.x, c.y); _v.set(px, L.dy, pz + L.dz).project(camera);
+      e.style.left = ((_v.x + 1) / 2 * w).toFixed(1) + 'px'; e.style.top = ((1 - _v.y) / 2 * h).toFixed(1) + 'px';
+      if (L.cls === 'tilelab') e.style.width = (tw * .8).toFixed(1) + 'px'; else e.style.width = '';
+    });
+  }
+
+  /* ----- sync from the emoji grid ----- */
+  let lastInv = {}, lastHarvest = null;
+  function sync() {
+    const els = field.children;
+    if (!els.length) return;
+    pickables.length = 0;
+    for (let i = 0; i < els.length; i++) {
+      const d = readCell(els[i], i), old = cells[i];
+      if (old && old.sig === d.sig) { old.lab = labelFor(d); old.group.traverse(o => { if (o.isMesh && o.userData.cell !== undefined) pickables.push(o); }); continue; }
+      if (old) {
+        scene.remove(old.group);
+        if (old.crop && old.ripe && !d.crop) { burst(i, old.crop); lastHarvest = i; }
+      }
+      const built = buildCell(d); scene.add(built.group);
+      cells[i] = Object.assign(built, { sig: d.sig, x: d.x, y: d.y, crop: d.crop, ripe: d.ripe, lab: labelFor(d), phase: (d.x * 1.7 + d.y * 2.3) });
+    }
+    // wildlife and omens found: show the critter for a moment
+    const inv = V.state.inv || {};
+    for (const [id, q] of Object.entries(inv)) {
+      const it = V.ITEMS[id];
+      if (it && (it.kind === 'wildlife' || it.kind === 'omen') && q > (lastInv[id] || 0) && synced) critter(id, lastHarvest);
+    }
+    lastInv = Object.assign({}, inv); synced = true;
+    placeLabels(); dirty = true;
+  }
+  let synced = false;
+
+  /* ----- effects ----- */
+  const fx = [];
+  const bitGeo = new THREE.BoxGeometry(.05, .05, .05);
+  function burst(i, crop) {
+    const [px, pz] = at(i % W, (i / W) | 0), tint = (V.ART.tint && V.ART.tint[crop]) || '#ffd34d';
+    for (let k = 0; k < 14; k++) {
+      const m = new THREE.Mesh(bitGeo, new THREE.MeshBasicMaterial({ color: k % 3 ? tint : '#ffd34d', transparent: true }));
+      m.position.set(px, .3, pz); scene.add(m);
+      const a = Math.random() * 6.28, sp = .6 + Math.random() * .8;
+      fx.push({ m, t: 0, life: .8, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: 1.6 + Math.random(), kind: 'bit' });
+    }
+  }
+  function critter(id, i) {
+    if (i == null) { const owned = cells.map((c, k) => c && c.sig.startsWith('tile') ? k : -1).filter(k => k >= 0); i = owned[(Math.random() * owned.length) | 0]; }
+    if (i == null) return;
+    const [px, pz] = at(i % W, (i / W) | 0);
+    const m = new THREE.Mesh(critterGeo(id), mat); m.castShadow = true;
+    m.position.set(px + .25, BED, pz + .2); m.rotation.y = Math.random() * 6.28; scene.add(m);
+    fx.push({ m, t: 0, life: 3.2, kind: 'critter', bx: m.position.x, bz: m.position.z, fly: ['sparrow', 'bee', 'swarm', 'cicada', 'owl', 'woodpecker'].includes(id) });
+  }
+  function stepFx(dt) {
+    for (let k = fx.length - 1; k >= 0; k--) {
+      const f = fx[k]; f.t += dt; const u = f.t / f.life;
+      if (f.kind === 'bit') { f.vy -= 5 * dt; f.m.position.x += f.vx * dt; f.m.position.z += f.vz * dt; f.m.position.y += f.vy * dt; f.m.rotation.x += dt * 8; f.m.material.opacity = 1 - u; }
+      else {
+        const s = u < .12 ? u / .12 : u > .85 ? (1 - u) / .15 : 1; f.m.scale.setScalar(Math.max(.01, s) * 1.4);
+        if (f.fly) { f.m.position.y = BED + .05 + Math.abs(Math.sin(f.t * 6)) * .06 + (u > .7 ? (u - .7) * 3 : 0); f.m.position.x = f.bx + (u > .7 ? (u - .7) * 2 : 0); }
+        else f.m.position.z = f.bz + u * .1;
+      }
+      if (u >= 1) { scene.remove(f.m); if (f.kind === 'bit') f.m.material.dispose(); fx.splice(k, 1); }
+    }
+  }
+
+  /* ----- light: follows the real local time ----- */
+  const KEYS = [ // hour, sun colour, sun intensity, sky, ground, hemi intensity, background, lamp
+    [0, '#8a9ad0', .6, '#4a5a90', '#1c1c2c', 1.0, '#1e2740', 1],
+    [5, '#8a9ad0', .6, '#4a5a90', '#1c1c2c', 1.0, '#26304d', 1],
+    [6.5, '#ffa060', 1.4, '#c0b4c4', '#6a5a4a', 1.35, '#efc4a4', .3],
+    [8, '#ffd29a', 2.2, '#d4dce0', '#6b5a3a', 1.45, '#e6ecea', 0],
+    [12, '#fff6e8', 2.3, '#cfe3f0', '#6b5a3a', 1.2, '#dfeaf0', 0],
+    [16.5, '#ffd08a', 2, '#d9dcc8', '#6b5a3a', 1.1, '#efe3c6', 0],
+    [18.5, '#ffa64a', 1.5, '#e0b890', '#5a4a3a', .95, '#f0c896', .2],
+    [20, '#ff8a55', .9, '#7a6a8a', '#2a2230', .95, '#7a6080', .8],
+    [21.5, '#8a9ad0', .6, '#4a5a90', '#1c1c2c', 1.0, '#1e2740', 1],
+    [24, '#8a9ad0', .6, '#4a5a90', '#1c1c2c', 1.0, '#1e2740', 1],
+  ];
+  let pinnedHour = null;
+  const ca = new THREE.Color(), cb = new THREE.Color();
+  const lerpC = (a, b, u, out) => out.set(ca.set(a).lerp(cb.set(b), u));
+  function applyLight() {
+    const now = new Date(), h = pinnedHour ?? now.getHours() + now.getMinutes() / 60;
+    let k = 0; while (k < KEYS.length - 2 && KEYS[k + 1][0] <= h) k++;
+    const A = KEYS[k], B = KEYS[k + 1], u = Math.min(1, Math.max(0, (h - A[0]) / (B[0] - A[0])));
+    const n = (i) => A[i] + (B[i] - A[i]) * u;
+    lerpC(A[1], B[1], u, sun.color); sun.intensity = n(2);
+    lerpC(A[3], B[3], u, hemi.color); lerpC(A[4], B[4], u, hemi.groundColor); hemi.intensity = n(5);
+    scene.background = lerpC(A[6], B[6], u, scene.background && scene.background.isColor ? scene.background : new THREE.Color());
+    lamp.intensity = n(7) * 2.2;
+    // sun from the east in the morning, south at noon, west in the evening; the moon stands high in the south at night
+    const day = h >= 6 && h <= 20, f = day ? (h - 6) / 14 : .5;
+    const az = day ? Math.PI * f : Math.PI / 2, el = day ? .45 + Math.sin(f * Math.PI) * .85 : 1.0;
+    sun.position.set(Math.cos(az) * 10 * Math.cos(el), Math.sin(el) * 10, 3 + Math.sin(az) * 5 * Math.cos(el));
+    lampGlow.material.opacity = n(7) * .9;
+    dirty = true;
+  }
+  const lampGlow = new THREE.Mesh(new THREE.CircleGeometry(.5, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffb060', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  lampGlow.position.copy(lamp.position).setY(.02); scene.add(lampGlow);
+
+  /* ----- camera: fixed tilted diorama, north up ----- */
+  function resize() {
+    const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
+    renderer.setSize(w, h, false); camera.aspect = w / h;
+    // fit the whole block: move the camera back until every top corner is on screen
+    const tilt = 60 * Math.PI / 180, cz = (z0 + z1) / 2 + .1, corners = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]];
+    camera.updateProjectionMatrix();
+    for (let dist = 6; dist < 60; dist += .25) {
+      camera.position.set(0, Math.sin(tilt) * dist, cz + Math.cos(tilt) * dist); camera.lookAt(0, -.1, cz); camera.updateMatrixWorld();
+      if (corners.every(([x, z]) => { _v.set(x, 0, z).project(camera); return Math.abs(_v.x) < .99 && Math.abs(_v.y) < .98; })) break;
+    }
+    placeLabels(); dirty = true;
+  }
+  const ro = new ResizeObserver(resize); ro.observe(host);
+
+  /* ----- picking: a tap clicks the matching emoji-grid cell ----- */
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
+  function cellAt(ev) {
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hits = ray.intersectObjects(pickables, false);
+    if (hits.length) return hits[0].object.userData.cell;
+    if (ray.ray.intersectPlane(groundPlane, hit)) { const x = Math.round(hit.x + ox), y = Math.round(hit.z + oz); if (x >= 0 && x < W && y >= 0 && y < H) return y * W + x; }
+    return null;
+  }
+  const clickable = i => { const el = i != null && field.children[i]; return el && (el.matches('[data-act]') ? el : el.querySelector('[data-act]')); };
+  renderer.domElement.addEventListener('click', ev => { const el = clickable(cellAt(ev)); if (el) el.click(); });
+  renderer.domElement.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse') renderer.domElement.style.cursor = clickable(cellAt(ev)) ? 'pointer' : 'default'; });
+
+  /* ----- loop: animate only what moves, pause when hidden ----- */
+  let dirty = true, raf = 0, last = performance.now(), running = false, lightTimer = 0;
+  const clock0 = performance.now();
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min(.1, (now - last) / 1000);
+    if (now - last < 32 && !fx.length) return; // ~30 fps is plenty for swaying crops
+    last = now;
+    const t = (now - clock0) / 1000;
+    if (!reduceMotion) {
+      const a = wgeo.attributes.position.array;
+      for (let i = 0; i < a.length; i += 3) a[i + 1] = wbase[i + 1] + Math.sin(t * 1.4 + wbase[i + 2] * 2.2 + wbase[i] * 3) * .018;
+      wgeo.attributes.position.needsUpdate = true; wgeo.computeVertexNormals();
+      for (const c of cells) if (c && c.sway) { const amp = c.tree ? .012 : .035; c.sway.rotation.z = Math.sin(t * 1.3 + c.phase) * amp; c.sway.rotation.x = Math.sin(t * .9 + c.phase * 1.3) * amp * .6; }
+      dirty = true;
+    }
+    for (const c of cells) {
+      if (c && c.glow) { c.glow.material.opacity = .12 + Math.sin(t * 3 + c.phase) * .07; dirty = true; }
+      if (c && c.hint) { c.hint.material.opacity = .5 + Math.sin(t * 5) * .5; dirty = true; }
+    }
+    if (fx.length) { stepFx(dt); dirty = true; }
+    if (dirty) { renderer.render(scene, camera); dirty = false; }
+  }
+  const mo = new MutationObserver(() => { if (running) sync(); });
+  mo.observe(field, { childList: true });
+
+  return {
+    scene, camera, renderer,
+    start() { running = true; resize(); sync(); applyLight(); lightTimer = setInterval(applyLight, 60000); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); },
+    stop() { running = false; cancelAnimationFrame(raf); clearInterval(lightTimer); },
+    setHour(h) { pinnedHour = h; applyLight(); renderer.render(scene, camera); },
+    render() { sync(); renderer.render(scene, camera); },
+    get cells() { return cells; },
+  };
+}
+
+function start() {
+  try {
+    if (!three) three = buildWorld();
+    document.body.classList.add('gfx3d');
+    three.start();
+  } catch (e) {
+    console.error('[art3d] falling back to emoji grid', e);
+    document.body.classList.remove('gfx3d');
+  }
+  labelToggle();
+}
+function stop() { document.body.classList.remove('gfx3d'); if (three) three.stop(); labelToggle(); }
+
+window.venafrum3d = {
+  get world() { return three; },
+  setHour: h => three && three.setHour(h),
+  simple: () => { setPref('simple'); stop(); },
+  full: () => { setPref('3d'); start(); },
+};
+
+/* ---------- boot ---------- */
+if (!V || !field || !wrap || !webglOK()) {
+  toggle.remove();
+  console.info('[art3d] 3D off: no WebGL or game not found; emoji grid stays.');
+} else if (wantSimple()) labelToggle();
+else start();
+</script>
+<!-- ===== /ART3D ===== -->
 </body>
 </html>
