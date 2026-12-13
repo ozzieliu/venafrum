@@ -595,6 +595,7 @@ function wetSource(S, x, y, t, ignoreBucket) {
   if (neighbors(S, x, y).some(n => n.t.well)) return 'well';
   const tile = tileAt(S, x, y);
   if (!ignoreBucket && tile && tile.wetUntil > t) return 'bucket';
+  if (S.rainUntil > t) return 'rain'; // set by story happenings: a passing shower wets every tile
   return null;
 }
 
