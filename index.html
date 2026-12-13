@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#b4552d">
 <title>Venafrum</title>
+<meta name="claude:search" content="Venafrum is a cozy farming game set on a small Roman farm beside a river. Players plant crops on a grid, place them for sun, shade and water, harvest, and fill orders written on wax tablets. It has a plaster, terracotta and olive palette with emoji crops, a forum market and a household shrine. Similar to garden and farming sim games.">
 <style>
 :root{
   --plaster:#f2e9d8; --plaster2:#e7d9bf; --plaster3:#d9c7a6;
@@ -1361,7 +1362,7 @@ if (typeof document !== 'undefined') (function UI() {
       case 'dbg-renown': addRenown(S, 50); break;
       case 'dbg-seeds': for (const id of Object.keys(CROPS)) if (itemUnlocked(S, id)) addInv(S, seedId(id), 5); addInv(S, 'bucket', 3); break;
       case 'dbg-sim': simOut = simText(simulate(3)); break;
-      case 'dbg-reset': localStorage.removeItem(CONFIG.saveKey); S = newGame((Math.random() * 2 ** 31) | 0, Date.now()); MULT = 1; closeView(); break;
+      case 'dbg-reset': try { localStorage.removeItem(CONFIG.saveKey); } catch (e) {} S = newGame((Math.random() * 2 ** 31) | 0, Date.now()); MULT = 1; closeView(); break;
     }
     save(); renderAll();
   }
