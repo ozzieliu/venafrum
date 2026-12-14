@@ -72,6 +72,13 @@ const box = () => g('box', () => new THREE.BoxGeometry(1, 1, 1));
 const cyl = (seg = 6) => g('cyl' + seg, () => new THREE.CylinderGeometry(1, 1, 1, seg));
 const cone = (seg = 6) => g('cone' + seg, () => new THREE.ConeGeometry(1, 1, seg));
 const ico = (d = 0) => g('ico' + d, () => new THREE.IcosahedronGeometry(1, d));
+const smoothGeo = ge => { ge.userData.smooth = true; return ge; };
+/** smooth sphere; half = dome */
+const sph = (w = 10, h = 7, half = false) => g('sph' + w + '_' + h + half, () => smoothGeo(new THREE.SphereGeometry(1, w, h, 0, Math.PI * 2, 0, half ? Math.PI / 2 : Math.PI)));
+const coneS = (seg = 10) => g('coneS' + seg, () => smoothGeo(new THREE.ConeGeometry(1, 1, seg)));
+const cylS = (seg = 12) => g('cylS' + seg, () => smoothGeo(new THREE.CylinderGeometry(1, 1, 1, seg)));
+const tcylS = (seg = 8) => g('tcylS' + seg, () => smoothGeo(new THREE.CylinderGeometry(.6, 1, 1, seg)));
+const icoS = (d = 1) => g('icoS' + d, () => smoothGeo(new THREE.IcosahedronGeometry(1, d)));
 const oct = () => g('oct', () => new THREE.OctahedronGeometry(1));
 const dod = () => g('dod', () => new THREE.DodecahedronGeometry(1));
 const tcyl = (seg = 6) => g('tcyl' + seg, () => new THREE.CylinderGeometry(.6, 1, 1, seg));
@@ -95,19 +102,24 @@ function place(list, from, x, y, z, ry = 0, s = 1) {
 }
 function merge(parts) {
   let n = 0;
-  const gs = parts.map(pt => { const ge = (pt.geo.index ? pt.geo.toNonIndexed() : pt.geo.clone()).applyMatrix4(pt.m); n += ge.attributes.position.count; return ge; });
-  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), c = new THREE.Color();
+  // smooth parts keep their (transformed) vertex normals; the rest get crisp face normals
+  const gs = parts.map(pt => {
+    const ge = (pt.geo.index ? pt.geo.toNonIndexed() : pt.geo.clone()).applyMatrix4(pt.m);
+    if (!pt.geo.userData.smooth) { ge.deleteAttribute('normal'); ge.computeVertexNormals(); }
+    n += ge.attributes.position.count; return ge;
+  });
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), c = new THREE.Color();
   let o = 0;
   gs.forEach((ge, i) => {
-    const a = ge.attributes.position.array; pos.set(a, o * 3);
+    const a = ge.attributes.position.array; pos.set(a, o * 3); nor.set(ge.attributes.normal.array, o * 3);
     c.set(parts[i].color);
     for (let v = 0; v < a.length / 3; v++) { col[(o + v) * 3] = c.r; col[(o + v) * 3 + 1] = c.g; col[(o + v) * 3 + 2] = c.b; }
     o += a.length / 3; ge.dispose();
   });
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   out.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  out.computeVertexNormals();
   return out;
 }
 /** split window-coloured parts out, so they can glow at night */
@@ -147,111 +159,182 @@ const MODEL = {};
 function model(key, build) { return MODEL[key] || (MODEL[key] = merge(build())); }
 
 function cypress(L, x, y, z, h, r) {
-  P(L, cyl(5), C.trunk, [x, y + .06, z], [.04, .12, .04]);
-  P(L, cone(6), C.cypress, [x, y + .1 + h / 2, z], [r, h, r]);
-  P(L, cone(6), C.cypress2, [x, y + .1 + h * .62, z], [r * .7, h * .7, r * .7], [0, .5, 0]);
+  P(L, cyl(5), C.trunk, [x, y + .06, z], [.035, .12, .035]);
+  P(L, coneS(9), C.cypress, [x, y + .08 + h * .45, z], [r, h * .9, r]);
+  P(L, coneS(9), C.cypress2, [x, y + .1 + h * .62, z], [r * .78, h * .72, r * .78], [0, .5, 0]);
+  P(L, coneS(9), '#47693c', [x + r * .1, y + .1 + h * .8, z + r * .1], [r * .45, h * .4, r * .45]);
 }
 function umbrellaPine(L, x, y, z, s) {
-  P(L, tcyl(5), C.trunk, [x, y + .35 * s, z], [.05 * s, .7 * s, .05 * s], [0, 0, .1]);
-  P(L, ico(0), C.pine, [x + .03, y + .78 * s, z], [.36 * s, .13 * s, .32 * s]);
-  P(L, ico(0), '#5d7a3f', [x - .12 * s, y + .72 * s, z + .1 * s], [.22 * s, .1 * s, .2 * s]);
+  P(L, tcyl(6), C.trunk, [x, y + .35 * s, z], [.045 * s, .7 * s, .045 * s], [0, 0, .1]);
+  P(L, tcyl(5), C.trunk, [x + .1 * s, y + .62 * s, z], [.02 * s, .22 * s, .02 * s], [0, 0, -.9]);
+  P(L, sph(9, 5), C.pine, [x + .03, y + .78 * s, z], [.36 * s, .11 * s, .32 * s]);
+  P(L, sph(9, 5), '#5d7a3f', [x - .12 * s, y + .74 * s, z + .1 * s], [.22 * s, .08 * s, .2 * s]);
+  P(L, sph(9, 5), '#6a8a48', [x + .16 * s, y + .8 * s, z - .06 * s], [.2 * s, .08 * s, .18 * s]);
 }
 function oak(L, x, y, z, s, r) {
-  P(L, tcyl(5), C.trunk, [x, y + .2 * s, z], [.05 * s, .4 * s, .05 * s]);
-  P(L, ico(0), r < .5 ? '#5f7a3a' : '#6d8740', [x, y + .5 * s, z], [.32 * s, .26 * s, .3 * s], [0, r * 3, 0]);
-  P(L, ico(0), '#7a9446', [x + .12 * s, y + .58 * s, z - .05 * s], [.18 * s, .15 * s, .18 * s]);
+  P(L, tcyl(6), C.trunk, [x, y + .2 * s, z], [.05 * s, .4 * s, .05 * s]);
+  P(L, ico(1), r < .5 ? '#5f7a3a' : '#6d8740', [x, y + .5 * s, z], [.3 * s, .24 * s, .28 * s], [0, r * 3, 0]);
+  P(L, ico(1), '#7a9446', [x + .14 * s, y + .58 * s, z - .05 * s], [.18 * s, .15 * s, .18 * s]);
+  P(L, ico(1), '#58733a', [x - .13 * s, y + .46 * s, z + .08 * s], [.17 * s, .14 * s, .16 * s]);
 }
 function roofGable(L, x, y, z, w, d, h, color, ry = 0) { P(L, prism(), color, [x, y, z], [w, h, d], [0, ry, 0]); }
+/** a Roman tiled roof (tegulae + imbrices) along x: eaves at z = +-d/2, ridge at height h */
+function tiledRoof(L, x, y, z, w, d, h, color = C.terra, color2 = C.terra2) {
+  const a = Math.atan2(h, d / 2), len = Math.hypot(h, d / 2) + .05, n = Math.max(4, Math.round(w / .07));
+  for (const sd of [1, -1]) {
+    const nx = 0, ny = Math.cos(a), nz = sd * Math.sin(a), cz = z + sd * d / 4, cy = y + h / 2;
+    P(L, box(), color2, [x, cy, cz], [w + .06, .025, len], [sd * a, 0, 0]);
+    for (let i = 0; i < n; i++) {
+      const tx = x - w / 2 + (i + .5) * (w / n);
+      P(L, cyl(5), i % 2 ? color : '#c0623a', [tx, cy + ny * .018, cz + nz * .018], [.018, len, .018], [Math.PI / 2 + sd * a, 0, 0]);
+    }
+  }
+  P(L, cyl(6), color2, [x, y + h + .012, z], [.03, w + .08, .03], [0, 0, Math.PI / 2]); // ridge cap
+  P(L, prism(), C.plaster2, [x - w / 2 + .01, y, z], [.02, h * .96, d * .96]); P(L, prism(), C.plaster2, [x + w / 2 - .01, y, z], [.02, h * .96, d * .96]); // gable ends
+}
+function doorway(L, x, y, z, w, h, sd = 1) { // door with frame and lintel on a wall facing +z (sd=1)
+  P(L, box(), C.wood2, [x, y + h / 2, z], [w, h, .02]);
+  for (let i = 0; i < 3; i++) P(L, box(), '#5a3a22', [x - w / 3 + i * w / 3, y + h / 2, z + sd * .008], [.006, h * .94, .01]);
+  P(L, box(), C.stone, [x - w / 2 - .02, y + h / 2, z + sd * .006], [.03, h + .02, .03]);
+  P(L, box(), C.stone, [x + w / 2 + .02, y + h / 2, z + sd * .006], [.03, h + .02, .03]);
+  P(L, box(), C.wood, [x, y + h + .02, z + sd * .008], [w + .1, .035, .04]);
+  P(L, box(), C.stone2, [x, y + .008, z + sd * .04], [w + .08, .016, .07]);
+}
+function windowAt(L, x, y, z, w, h, sd = 1) { // lit window with frame and shutters
+  P(L, box(), WINDOW, [x, y, z], [w, h, .015]);
+  P(L, box(), C.wood2, [x, y, z + sd * .006], [w + .03, .012, .02]); P(L, box(), C.wood2, [x, y - h / 2, z + sd * .008], [w + .05, .015, .03]);
+  P(L, box(), '#6f7f5a', [x - w * .85, y, z + sd * .01], [w * .55, h + .01, .012], [0, sd * .5, 0]);
+  P(L, box(), '#6f7f5a', [x + w * .85, y, z + sd * .01], [w * .55, h + .01, .012], [0, -sd * .5, 0]);
+}
+function amphora(L, x, y, z, s, col = C.terra2) {
+  P(L, sph(8, 6), col, [x, y + .08 * s, z], [.05 * s, .08 * s, .05 * s]);
+  P(L, cylS(8), col, [x, y + .17 * s, z], [.018 * s, .05 * s, .018 * s]);
+  P(L, coneS(8), col, [x, y + .015 * s, z], [.02 * s, -.04 * s, .02 * s]);
+}
+function walls(L, w, h, d, col = C.plaster) { // plaster walls on a stone plinth, with corner posts
+  P(L, box(), C.stone2, [0, .03, 0], [w + .06, .06, d + .06]);
+  P(L, box(), col, [0, .06 + h / 2, 0], [w, h, d]);
+  P(L, box(), '#d8c8a8', [0, .06 + .04, 0], [w + .01, .08, d + .01]); // dado band
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P(L, box(), C.plaster2, [sx * w / 2, .06 + h / 2, sz * d / 2], [.04, h, .04]);
+  P(L, box(), C.wood, [0, .06 + h - .02, d / 2 + .005], [w + .02, .035, .02]); P(L, box(), C.wood, [0, .06 + h - .02, -d / 2 - .005], [w + .02, .035, .02]);
+}
 
 const BUILD = {
   hut: () => { const L = [];
-    P(L, box(), C.plaster2, [0, .02, 0], [.82, .04, .64]);
-    P(L, box(), C.plaster, [0, .22, 0], [.76, .4, .58]);
-    roofGable(L, 0, .42, 0, .9, .72, .28, C.terra);
-    P(L, box(), C.wood2, [.1, .14, .295], [.15, .27, .02]);
-    P(L, box(), WINDOW, [-.22, .26, .295], [.11, .09, .02]);
-    P(L, box(), C.stone2, [-.27, .64, -.1], [.08, .16, .08]);
-    P(L, cyl(6), C.terra2, [.36, .09, .32], [.06, .17, .06]); P(L, cyl(6), C.terra, [.44, .07, .26], [.05, .13, .05]);
-    for (let i = 0; i < 4; i++) P(L, cyl(5), C.wood, [-.48, .05 + (i % 2) * .07, -.12 + i * .06], [.035, .3, .035], [Math.PI / 2, 0, 0]); // woodpile
+    walls(L, .74, .36, .56);
+    tiledRoof(L, 0, .42, 0, .84, .72, .26);
+    doorway(L, .12, .06, .285, .14, .24);
+    windowAt(L, -.2, .3, .285, .09, .08);
+    P(L, box(), C.stone2, [-.25, .66, -.1], [.08, .2, .08]); P(L, box(), C.stone, [-.25, .77, -.1], [.11, .025, .11]); // chimney
+    // lean-to porch
+    for (const x of [-.32, .32]) P(L, cylS(6), C.wood2, [x, .17, .46], [.018, .34, .018]);
+    P(L, box(), C.wood, [0, .34, .46], [.72, .03, .03]);
+    P(L, box(), '#a8643a', [0, .36, .38], [.76, .02, .2], [-.35, 0, 0]);
+    amphora(L, .36, .06, .36, 1); amphora(L, .44, .06, .28, .8, C.terra);
+    P(L, box(), C.wood, [-.4, .1, .36], [.14, .03, .08]); P(L, box(), C.wood2, [-.4, .05, .36], [.12, .1, .02]); // bench
+    for (let i = 0; i < 6; i++) P(L, cylS(7), i % 2 ? C.wood : '#7a4e2a', [-.48, .07 + Math.floor(i / 3) * .065, -.14 + (i % 3) * .07], [.032, .28, .032], [Math.PI / 2, 0, 0]); // woodpile
     return L; },
   horreum: () => { const L = [];
-    P(L, box(), C.stone2, [0, .05, 0], [.86, .1, .72]);
-    P(L, box(), C.plaster, [0, .3, 0], [.8, .42, .66]);
-    for (const x of [-.25, 0, .25]) P(L, box(), C.wood2, [x, .4, .335], [.06, .08, .02]);
-    P(L, box(), C.wood, [0, .21, .335], [.22, .28, .02]);
-    roofGable(L, 0, .51, 0, .94, .8, .24, C.terra);
-    P(L, cyl(7), C.thatch, [.38, .1, .42], [.09, .2, .09]); P(L, cyl(7), C.thatch, [.22, .07, .47], [.07, .14, .07]);
-    P(L, cyl(6), C.terra2, [-.36, .1, .42], [.06, .2, .06]);
+    for (const x of [-.32, 0, .32]) for (const z of [-.24, .24]) P(L, box(), C.stone2, [x, .05, z], [.1, .1, .1]); // raised floor on piers
+    P(L, box(), C.wood2, [0, .11, 0], [.84, .03, .66]);
+    P(L, box(), C.plaster, [0, .32, 0], [.78, .4, .6]);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) P(L, box(), C.stone, [sx * .39, .32, sz * .3], [.05, .4, .05]);
+    for (const x of [-.26, 0, .26]) { P(L, box(), '#3a2a20', [x, .44, .305], [.07, .07, .01]); for (let k = 0; k < 3; k++) P(L, box(), C.wood, [x, .42 + k * .022, .31], [.075, .008, .01]); } // vents
+    doorway(L, .02, .12, .305, .2, .22);
+    P(L, box(), C.stone2, [.02, .06, .38], [.26, .04, .1]); P(L, box(), C.stone2, [.02, .03, .44], [.26, .04, .08]); // steps
+    tiledRoof(L, 0, .52, 0, .92, .76, .24);
+    P(L, cylS(9), C.thatch, [.4, .1, .44], [.09, .2, .09]); P(L, sph(9, 5), '#d8b070', [.4, .2, .44], [.09, .04, .09]);
+    P(L, cylS(9), C.thatch, [.24, .07, .5], [.07, .14, .07]);
+    amphora(L, -.38, .0, .44, 1); amphora(L, -.28, .0, .5, .85, C.terra);
     return L; },
-  lararium: () => { const L = []; // a little shrine in a clearing of the cypress wood
-    P(L, box(), C.stone2, [0, .04, 0], [.46, .08, .42]);
-    P(L, box(), C.stone, [0, .1, 0], [.4, .05, .36]);
-    for (const [x, z] of [[-.14, .12], [.14, .12], [-.14, -.12], [.14, -.12]]) P(L, cyl(6), C.marble, [x, .3, z], [.03, .36, .03]);
-    P(L, box(), C.plaster, [0, .5, 0], [.38, .05, .34]);
-    roofGable(L, 0, .52, 0, .42, .38, .13, C.terra);
-    P(L, box(), C.plaster2, [0, .19, -.02], [.12, .14, .1]);
-    P(L, cone(5), WINDOW, [0, .3, -.02], [.025, .06, .025]); // lamp flame
-    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; P(L, dod(), i % 2 ? C.stone : C.stone2, [Math.cos(a) * .34, .02, Math.sin(a) * .3], .045); }
+  lararium: () => { const L = [];
+    P(L, box(), C.stone2, [0, .03, 0], [.5, .06, .46]);
+    P(L, box(), C.stone, [0, .08, 0], [.44, .05, .4]);
+    P(L, box(), C.stone, [0, .07, .26], [.2, .03, .08]);
+    for (const [x, z] of [[-.15, .13], [.15, .13], [-.15, -.13], [.15, -.13]]) {
+      P(L, cylS(10), C.marble, [x, .29, z], [.026, .36, .026]); P(L, box(), C.marble, [x, .475, z], [.06, .02, .06]); P(L, box(), C.marble, [x, .115, z], [.055, .02, .055]);
+    }
+    P(L, box(), C.plaster, [0, .5, 0], [.4, .04, .36]); P(L, box(), C.terra2, [0, .525, .18], [.4, .015, .01]);
+    tiledRoof(L, 0, .52, 0, .42, .38, .14);
+    P(L, box(), C.plaster2, [0, .17, -.03], [.14, .14, .1]); P(L, box(), C.marble, [0, .25, -.03], [.16, .02, .12]);
+    P(L, sph(8, 5), '#8a6a4a', [0, .275, -.03], [.03, .015, .02]); P(L, coneS(6), WINDOW, [.02, .3, -.03], [.012, .035, .012]); // oil lamp
+    P(L, sph(8, 6), C.marble, [-.05, .29, -.05], .022); P(L, sph(8, 6), C.marble, [.05, .29, -.05], .022); // little lares figures
+    for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; P(L, dod(), i % 2 ? C.stone : C.stone2, [Math.cos(a) * .36, .02, Math.sin(a) * .32], .04); }
     return L; },
-  stall: (r) => { const L = []; // market stall with a striped awning
-    P(L, box(), C.wood, [0, .13, .1], [.5, .14, .12]);
-    for (const x of [-.24, .24]) for (const z of [-.14, .16]) P(L, box(), C.wood2, [x, .22, z], [.03, .44, .03]);
+  stall: (r) => { const L = [];
+    P(L, box(), C.wood, [0, .13, .1], [.5, .02, .14]); P(L, box(), C.wood2, [0, .07, .16], [.5, .12, .02]);
+    for (const x of [-.24, .24]) for (const z of [-.14, .16]) P(L, cylS(6), C.wood2, [x, .22, z], [.016, .44, .016]);
     const stripe = r < .5 ? C.terra : '#5a7a9a';
-    for (let i = 0; i < 5; i++) P(L, box(), i % 2 ? '#f1dfae' : stripe, [-.2 + i * .1, .45, 0], [.1, .025, .42], [.2, 0, 0]);
-    P(L, ico(0), '#c6ea5c', [-.1, .23, .1], .04); P(L, ico(0), '#e2453a', [.04, .23, .1], .035); P(L, ico(0), '#e9bb3f', [.15, .23, .1], .035);
-    P(L, cyl(6), C.terra2, [.3, .08, -.15], [.05, .16, .05]);
+    for (let i = 0; i < 7; i++) P(L, box(), i % 2 ? '#f1dfae' : stripe, [-.24 + i * .08, .45, .01], [.08, .012, .44], [.22, 0, 0]);
+    for (let i = 0; i < 7; i++) P(L, box(), i % 2 ? '#f1dfae' : stripe, [-.24 + i * .08, .39, .23], [.08, .06, .006]); // valance
+    for (let i = 0; i < 5; i++) P(L, sph(7, 5), ['#c6ea5c', '#e2453a', '#e9bb3f', '#7d3f92', '#a7d3c0'][(i + Math.floor(r * 5)) % 5], [-.18 + i * .09, .155, .1], .032);
+    P(L, cylS(8), '#a8864e', [-.12, .17, .06], [.04, .02, .04]);
+    amphora(L, .3, 0, -.15, 1); amphora(L, .2, 0, -.2, .8, C.terra);
     return L; },
-  house: (r) => { const L = [], w = .5 + r * .2, d = .42 + r * .1, h = .3 + r * .12;
-    P(L, box(), r < .5 ? C.plaster : '#e8d6b4', [0, h / 2, 0], [w, h, d]);
-    roofGable(L, 0, h, 0, w + .08, d + .08, .18, r < .3 ? C.terra2 : C.terra);
-    P(L, box(), C.wood2, [w * .2, .1, d / 2 + .005], [.1, .2, .01]);
-    P(L, box(), WINDOW, [-w * .22, h * .6, d / 2 + .005], [.07, .06, .01]);
+  house: (r) => { const L = [], w = .5 + r * .2, d = .42 + r * .1, h = .28 + r * .12;
+    walls(L, w, h, d, r < .5 ? C.plaster : '#e8d6b4');
+    tiledRoof(L, 0, h + .06, 0, w + .08, d + .1, .17, r < .3 ? C.terra2 : C.terra, '#8a3a1c');
+    doorway(L, w * .2, .06, d / 2 + .005, .1, .18);
+    windowAt(L, -w * .22, .06 + h * .62, d / 2 + .005, .065, .06);
     return L; },
   bakery: () => { const L = BUILD.house(.4);
-    P(L, dome(), C.plaster2, [.42, 0, .05], [.18, .2, .18]); P(L, box(), '#3a2a20', [.42, .05, .22], [.08, .07, .02]);
-    P(L, box(), C.stone2, [.42, .27, .02], [.05, .12, .05]);
+    P(L, sph(10, 6, true), C.plaster2, [.44, 0, .05], [.17, .19, .17]); P(L, box(), '#3a2a20', [.44, .05, .22], [.07, .07, .02]);
+    P(L, cylS(8), C.stone2, [.44, .25, .02], [.035, .12, .035]);
     return L; },
   temple: () => { const L = [];
-    for (let i = 0; i < 3; i++) P(L, box(), i % 2 ? C.stone : C.marble, [0, .03 + i * .05, .05 + i * .02], [.9 - i * .06, .05, .8 - i * .06]);
-    P(L, box(), C.marble, [0, .32, -.12], [.62, .42, .46]);
-    for (let i = 0; i < 6; i++) P(L, cyl(7), C.marble, [-.3 + i * .12, .34, .2], [.035, .4, .035]);
-    P(L, box(), C.marble, [0, .56, 0], [.74, .06, .7]);
-    roofGable(L, 0, .59, 0, .78, .74, .18, C.terra);
+    for (let i = 0; i < 4; i++) P(L, box(), i % 2 ? C.stone : C.marble, [0, .025 + i * .04, .04 + i * .02], [.92 - i * .05, .04, .84 - i * .05]);
+    P(L, box(), C.marble, [0, .34, -.14], [.6, .42, .44]);
+    for (let i = 0; i < 6; i++) { const x = -.3 + i * .12; P(L, cylS(10), C.marble, [x, .35, .2], [.03, .4, .03]); P(L, box(), C.marble, [x, .56, .2], [.07, .02, .07]); }
+    for (let i = 0; i < 2; i++) P(L, cylS(10), C.marble, [-.3 + i * .6, .35, .06], [.03, .4, .03]);
+    P(L, box(), C.marble, [0, .585, -.02], [.76, .05, .7]); P(L, box(), '#e6dcc6', [0, .62, -.02], [.76, .025, .7]);
+    tiledRoof(L, 0, .632, -.02, .76, .74, .17);
+    P(L, prism(), C.marble, [0, .632, .34], [.76, .17, .02], [0, Math.PI / 2, 0]);
     return L; },
   basilica: () => { const L = [];
-    P(L, box(), C.stone, [0, .04, 0], [1.3, .08, .7]);
-    P(L, box(), '#e8d6b4', [0, .3, 0], [1.2, .46, .6]);
-    for (let i = 0; i < 9; i++) P(L, box(), C.wood2, [-.48 + i * .12, .4, .305], [.05, .1, .01]);
-    roofGable(L, 0, .53, 0, 1.3, .7, .22, C.terra);
-    P(L, box(), '#e8d6b4', [0, .62, 0], [1.0, .16, .34]); roofGable(L, 0, .7, 0, 1.06, .4, .12, C.terra2);
+    P(L, box(), C.stone, [0, .03, 0], [1.3, .06, .72]);
+    walls(L, 1.2, .42, .6, '#e8d6b4');
+    for (let i = 0; i < 8; i++) P(L, cylS(8), C.marble, [-.52 + i * .15, .24, .33], [.022, .36, .022]);
+    tiledRoof(L, 0, .48, 0, 1.28, .74, .2);
+    walls(L, .96, .1, .34, '#e8d6b4'); 
+    tiledRoof(L, 0, .7, 0, 1.0, .42, .12, C.terra2);
+    for (let i = 0; i < 6; i++) windowAt(L, -.38 + i * .15, .62, .175, .05, .05);
     return L; },
   well: () => { const L = [];
-    P(L, cyl(8), C.stone, [0, .13, 0], [.24, .26, .24]); P(L, cyl(8), '#2c4b5a', [0, .265, 0], [.18, .01, .18]);
-    P(L, box(), C.wood, [-.22, .38, 0], [.04, .5, .04]); P(L, box(), C.wood, [.22, .38, 0], [.04, .5, .04]);
-    P(L, cyl(5), C.wood2, [0, .52, 0], [.025, .48, .025], [0, 0, Math.PI / 2]);
-    roofGable(L, 0, .62, 0, .56, .34, .14, C.terra);
-    P(L, cyl(6), C.wood2, [0, .38, 0], [.05, .08, .05]);
+    P(L, cylS(12), C.stone, [0, .12, 0], [.23, .24, .23]); P(L, cylS(12), C.stone2, [0, .245, 0], [.25, .02, .25]); P(L, cyl(12), '#2c4b5a', [0, .25, 0], [.18, .01, .18]);
+    P(L, box(), C.wood, [-.22, .38, 0], [.035, .5, .035]); P(L, box(), C.wood, [.22, .38, 0], [.035, .5, .035]);
+    P(L, cylS(8), C.wood2, [0, .5, 0], [.03, .46, .03], [0, 0, Math.PI / 2]);
+    P(L, box(), C.wood2, [.25, .5, 0], [.02, .02, .08]);
+    tiledRoof(L, 0, .6, 0, .54, .32, .12);
+    P(L, cylS(8), C.wood, [0, .38, 0], [.045, .07, .045]); P(L, cyl(4), '#8a7a5a', [0, .45, 0], [.004, .1, .004]);
     return L; },
   sign: () => { const L = [];
-    P(L, box(), C.wood2, [0, .25, 0], [.05, .5, .05]);
-    P(L, box(), C.wood, [0, .44, .03], [.44, .2, .04], [0, 0, -.06]);
-    P(L, box(), '#f1dfae', [0, .44, .055], [.36, .13, .01], [0, 0, -.06]);
+    P(L, cylS(6), C.wood2, [0, .25, 0], [.025, .5, .025]);
+    P(L, box(), C.wood, [0, .44, .03], [.44, .2, .035], [0, 0, -.06]);
+    P(L, box(), '#f1dfae', [0, .44, .052], [.38, .14, .01], [0, 0, -.06]);
     return L; },
   pergola: () => { const L = [];
-    for (const x of [-.35, .35]) for (const z of [-.18, .18]) P(L, box(), C.wood2, [x, .2, z], [.035, .4, .035]);
-    for (let i = 0; i < 5; i++) P(L, box(), C.wood, [-.36 + i * .18, .41, 0], [.03, .03, .46]);
-    for (let i = 0; i < 9; i++) P(L, ico(0), i % 3 ? '#5d8a35' : '#6f9a3a', [-.36 + i * .09, .45, (i % 2 ? .1 : -.1)], [.1, .05, .12]);
-    for (const x of [-.2, .1, .28]) P(L, ico(0), '#5a2a5a', [x, .37, .05], .03);
+    for (const x of [-.35, .35]) for (const z of [-.18, .18]) P(L, cylS(6), C.wood2, [x, .2, z], [.02, .4, .02]);
+    for (const z of [-.18, .18]) P(L, box(), C.wood, [0, .4, z], [.78, .03, .03]);
+    for (let i = 0; i < 6; i++) P(L, box(), C.wood, [-.35 + i * .14, .425, 0], [.025, .025, .46]);
+    const r = rng(77);
+    for (let i = 0; i < 16; i++) P(L, ico(1), i % 3 ? '#5d8a35' : '#6f9a3a', [-.36 + r() * .72, .45 + r() * .03, -.2 + r() * .4], [.07, .035, .07]);
+    for (const [x, z] of [[-.2, .05], [.1, -.06], [.26, .08]]) for (let k = 0; k < 5; k++) P(L, sph(6, 4), '#4a2350', [x + (k % 2) * .02, .4 - k * .012, z + (k % 3) * .012], .014); // grapes
+    for (const x of [-.35, .35]) P(L, cylS(5), '#5b4a2a', [x + .02, .2, .2], [.008, .4, .008], [0, 0, .1]); // vine stems
     return L; },
   visitor: (r) => { const L = [], tunic = ['#b4552d', '#5a7a9a', '#c8a063', '#7a8a4a'][Math.floor(r * 4)];
-    P(L, cone(6), tunic, [0, .14, 0], [.07, .28, .07]); P(L, ico(1), '#d9a77a', [0, .31, 0], .045);
-    P(L, box(), C.wood2, [.06, .16, .02], [.012, .3, .012], [0, 0, -.15]); // staff
+    P(L, coneS(10), tunic, [0, .13, 0], [.06, .26, .06]); P(L, cylS(8), tunic, [0, .22, 0], [.035, .08, .03]);
+    P(L, sph(10, 8), '#d9a77a', [0, .3, 0], .04); P(L, sph(10, 6), '#4a3424', [0, .315, -.008], [.042, .03, .04]);
+    P(L, cylS(6), '#d9a77a', [-.045, .2, .01], [.012, .08, .012], [0, 0, .3]);
+    P(L, cylS(6), C.wood2, [.06, .16, .02], [.008, .32, .008], [0, 0, -.12]);
     return L; },
 };
 function wattle(L, x0, z0, x1, z1, r) { // a woven fence along one cell edge
-  const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz), ry = -Math.atan2(dz, dx);
-  for (let i = 0; i <= 3; i++) { const t = i / 3; P(L, box(), C.wood2, [x0 + dx * t, .13, z0 + dz * t], [.025, .26 + (r() - .5) * .04, .025], [0, 0, (r() - .5) * .1]); }
-  for (let k = 0; k < 3; k++) P(L, box(), k % 2 ? C.wattle : '#8a6a42', [(x0 + x1) / 2, .07 + k * .06, (z0 + z1) / 2], [len, .035, .02], [0, ry, (r() - .5) * .04]);
+  const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz), ry = -Math.atan2(dz, dx), nx = -dz / len, nz = dx / len;
+  for (let i = 0; i <= 5; i++) { const t = i / 5; P(L, cylS(5), i % 5 === 0 ? C.wood2 : '#7a5634', [x0 + dx * t, .13, z0 + dz * t], [.013, .26 + (r() - .5) * .05, .013], [(r() - .5) * .08, 0, (r() - .5) * .08]); }
+  for (let k = 0; k < 5; k++) {
+    const off = (k % 2 ? 1 : -1) * .008;
+    P(L, cylS(5), k % 2 ? C.wattle : '#8a6a42', [(x0 + x1) / 2 + nx * off, .05 + k * .04, (z0 + z1) / 2 + nz * off], [.011, len, .011], [0, ry, Math.PI / 2 + (r() - .5) * .03]);
+  }
 }
 
 /* ---------- crops: stage 0 sprout, 1 growing, 2 ripe ---------- */
@@ -260,8 +343,8 @@ const CROP = {
     bed(L, 2, .62, seed, (x, z, r) => {
       if (s === 0) { P(L, oct(), '#8fc23a', [x - .03, .04, z], [.06, .02, .03], [0, r() * 3, .4]); P(L, oct(), '#a6d24a', [x + .03, .04, z], [.06, .02, .03], [0, r() * 3, -.4]); return; }
       const R = s === 1 ? .1 : .16;
-      for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + r(); P(L, ico(0), '#7fb332', [x + Math.cos(a) * R * .6, R * .35, z + Math.sin(a) * R * .6], [R * .6, R * .35, R * .45], [0, -a, .5]); }
-      P(L, ico(0), '#c6ea5c', [x, R * .55, z], [R * .55, R * .5, R * .55]);
+      for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + r(); P(L, icoS(1), '#7fb332', [x + Math.cos(a) * R * .6, R * .35, z + Math.sin(a) * R * .6], [R * .6, R * .35, R * .45], [0, -a, .5]); }
+      P(L, icoS(1), '#c6ea5c', [x, R * .55, z], [R * .55, R * .5, R * .55]);
     }); },
   mint(L, s, seed) {
     bed(L, 3, .66, seed, (x, z, r) => {
@@ -276,8 +359,8 @@ const CROP = {
       for (const dx of [-.06, .06]) {
         P(L, box(), '#4a6f1c', [x + dx, h / 2, z], [.02, h, .02]);
         for (let k = 0; k < 1 + s * 2; k++) P(L, oct(), '#5b8a2a', [x + dx + (k % 2 ? .04 : -.04), h * (.3 + k * .14), z], [.045, .015, .03], [0, r() * 3, 0]);
-        if (s === 1) P(L, ico(0), '#f6f1e4', [x + dx, h * .8, z + .02], .025);
-        if (s === 2) for (let k = 0; k < 3; k++) P(L, cyl(5), '#7aa83a', [x + dx + (k - 1) * .035, h * (.45 + k * .12), z + .03], [.018, .11, .018], [.2, 0, (k - 1) * .5]);
+        if (s === 1) P(L, icoS(1), '#f6f1e4', [x + dx, h * .8, z + .02], .025);
+        if (s === 2) for (let k = 0; k < 3; k++) P(L, cylS(8), '#7aa83a', [x + dx + (k - 1) * .035, h * (.45 + k * .12), z + .03], [.018, .11, .018], [.2, 0, (k - 1) * .5]);
       }
     }); },
   poppy(L, s, seed) {
@@ -286,20 +369,20 @@ const CROP = {
       const h = s === 1 ? .16 : .24;
       P(L, box(), '#6f8f45', [x, h / 2, z], [.012, h, .012], [r() * .2 - .1, 0, r() * .2 - .1]);
       P(L, oct(), '#7a9a4a', [x, .03, z], [.05, .015, .03], [0, r() * 3, 0]);
-      if (s === 1) P(L, ico(0), '#8aa858', [x, h, z], .03);
-      else { P(L, cone(6), '#e2453a', [x, h + .02, z], [.07, -.07, .07]); P(L, ico(0), '#2b1d1d', [x, h + .03, z], .02); }
+      if (s === 1) P(L, icoS(1), '#8aa858', [x, h, z], .03);
+      else { P(L, coneS(12), '#e2453a', [x, h + .02, z], [.07, -.07, .07]); P(L, icoS(1), '#2b1d1d', [x, h + .03, z], .02); }
     }); },
   cabbage(L, s, seed) {
     bed(L, 2, .6, seed, (x, z, r) => {
       const R = [.06, .12, .17][s];
-      for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 + r(); P(L, ico(0), '#6fa58f', [x + Math.cos(a) * R * .7, R * .3, z + Math.sin(a) * R * .7], [R * .6, R * .25, R * .5], [0, -a, .6]); }
-      if (s > 0) P(L, ico(1), s === 2 ? '#a7d3c0' : '#8cc7a6', [x, R * .55, z], R * (s === 2 ? .72 : .45));
+      for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 + r(); P(L, icoS(1), '#6fa58f', [x + Math.cos(a) * R * .7, R * .3, z + Math.sin(a) * R * .7], [R * .6, R * .25, R * .5], [0, -a, .6]); }
+      if (s > 0) P(L, sph(12,8), s === 2 ? '#a7d3c0' : '#8cc7a6', [x, R * .55, z], R * (s === 2 ? .72 : .45));
     }); },
   garlic(L, s, seed) {
     bed(L, 3, .64, seed, (x, z, r) => {
       const h = [.08, .18, .24][s];
       for (let k = 0; k < 3; k++) P(L, cone(4), s === 2 ? (k ? '#8a9a3a' : '#b9a84a') : '#5f8a3a', [x, h / 2, z], [.018, h, .018], [(r() - .5) * .5, 0, (r() - .5) * .5]);
-      if (s === 2) P(L, ico(0), '#f4ecdc', [x, .03, z], [.05, .04, .05]);
+      if (s === 2) P(L, icoS(1), '#f4ecdc', [x, .03, z], [.05, .04, .05]);
     }); },
   emmer(L, s, seed) {
     bed(L, 4, .7, seed, (x, z, r) => {
@@ -320,36 +403,36 @@ const CROP = {
       const x = -.2 + r() * .4, y = .05 + r() * reach;
       P(L, oct(), k % 2 ? '#2e7d3e' : '#3c9a4a', [x, y, z * (1 - y)], [.07, .02, .06], [Math.sign(z) * 1.1, r() * 3, 0]);
     }
-    if (s === 1) P(L, ico(0), '#f2d43a', [.05, .2, .06], .025);
-    if (s === 2) for (let k = 0; k < 4; k++) P(L, cyl(6), '#1f7a3a', [-.18 + k * .12, .14 + r() * .12, (k % 2 ? .07 : -.07)], [.035, .16, .035], [.15, 0, .2]);
+    if (s === 1) P(L, icoS(1), '#f2d43a', [.05, .2, .06], .025);
+    if (s === 2) for (let k = 0; k < 4; k++) P(L, cylS(8), '#1f7a3a', [-.18 + k * .12, .14 + r() * .12, (k % 2 ? .07 : -.07)], [.035, .16, .035], [.15, 0, .2]);
   },
   fig(L, s, seed) {
     if (s === 0) { P(L, box(), C.trunk, [0, .1, 0], [.025, .2, .025]); for (const a of [0, 2.1, 4.2]) P(L, oct(), '#4d7a2a', [Math.cos(a) * .05, .2, Math.sin(a) * .05], [.06, .015, .04], [0, a, 0]); return; }
     const k = s === 1 ? .7 : 1;
-    P(L, tcyl(5), C.trunk, [0, .2 * k, 0], [.06 * k, .4 * k, .06 * k]);
-    P(L, tcyl(5), C.trunk, [.08 * k, .38 * k, 0], [.035 * k, .2 * k, .035 * k], [0, 0, -.8]);
-    P(L, ico(0), '#4d7a2a', [0, .55 * k, 0], [.36 * k, .22 * k, .34 * k]);
-    P(L, ico(0), '#5d8a35', [.15 * k, .62 * k, .08], [.22 * k, .16 * k, .22 * k]);
-    P(L, ico(0), '#426b24', [-.16 * k, .5 * k, -.06], [.2 * k, .15 * k, .2 * k]);
-    if (s === 2) { const r = rng(seed); for (let i = 0; i < 7; i++) { const a = r() * 6.28; P(L, ico(0), '#7d3f92', [Math.cos(a) * .3, .44 + r() * .18, Math.sin(a) * .26 + .04], .035); } }
+    P(L, tcylS(8), C.trunk, [0, .2 * k, 0], [.06 * k, .4 * k, .06 * k]);
+    P(L, tcylS(8), C.trunk, [.08 * k, .38 * k, 0], [.035 * k, .2 * k, .035 * k], [0, 0, -.8]);
+    P(L, icoS(1), '#4d7a2a', [0, .55 * k, 0], [.36 * k, .22 * k, .34 * k]);
+    P(L, icoS(1), '#5d8a35', [.15 * k, .62 * k, .08], [.22 * k, .16 * k, .22 * k]);
+    P(L, icoS(1), '#426b24', [-.16 * k, .5 * k, -.06], [.2 * k, .15 * k, .2 * k]);
+    if (s === 2) { const r = rng(seed); for (let i = 0; i < 7; i++) { const a = r() * 6.28; P(L, icoS(1), '#7d3f92', [Math.cos(a) * .3, .44 + r() * .18, Math.sin(a) * .26 + .04], .035); } }
   },
   olive(L, s, seed, old) {
     if (s === 0 && !old) { P(L, box(), C.trunk, [0, .1, 0], [.022, .2, .022]); for (const a of [0, 1.6, 3.2, 4.8]) P(L, oct(), '#9aa86a', [Math.cos(a) * .05, .17 + a * .01, Math.sin(a) * .05], [.06, .012, .025], [0, a, 0]); return; }
     const k = old ? 1.18 : s === 1 ? .72 : 1, tw = old ? 1.6 : 1;
-    P(L, tcyl(5), '#6b5a48', [-.03, .14 * k, 0], [.07 * k * tw, .3 * k, .07 * k * tw], [0, 0, .25]);
-    P(L, tcyl(5), '#6b5a48', [.02, .36 * k, 0], [.05 * k * tw, .22 * k, .05 * k * tw], [0, 0, -.35]);
-    P(L, tcyl(5), '#5e4f3f', [-.08 * k, .34 * k, .02], [.03 * k, .18 * k, .03 * k], [0, 0, .7]);
-    P(L, ico(0), '#8f9c62', [0, .55 * k, 0], [.34 * k, .17 * k, .32 * k]);
-    P(L, ico(0), '#a3ae74', [.16 * k, .6 * k, -.05], [.2 * k, .12 * k, .2 * k]);
-    P(L, ico(0), '#7f8c55', [-.17 * k, .5 * k, .06], [.2 * k, .12 * k, .18 * k]);
-    if (s === 2) { const r = rng(seed); for (let i = 0; i < 10; i++) { const a = r() * 6.28; P(L, ico(0), i % 3 ? '#3b3528' : '#9aa63a', [Math.cos(a) * .3 * k, (.44 + r() * .14) * k, (Math.sin(a) * .26 + .05) * k], .025); } }
+    P(L, tcylS(8), '#6b5a48', [-.03, .14 * k, 0], [.07 * k * tw, .3 * k, .07 * k * tw], [0, 0, .25]);
+    P(L, tcylS(8), '#6b5a48', [.02, .36 * k, 0], [.05 * k * tw, .22 * k, .05 * k * tw], [0, 0, -.35]);
+    P(L, tcylS(8), '#5e4f3f', [-.08 * k, .34 * k, .02], [.03 * k, .18 * k, .03 * k], [0, 0, .7]);
+    P(L, icoS(1), '#8f9c62', [0, .55 * k, 0], [.34 * k, .17 * k, .32 * k]);
+    P(L, icoS(1), '#a3ae74', [.16 * k, .6 * k, -.05], [.2 * k, .12 * k, .2 * k]);
+    P(L, icoS(1), '#7f8c55', [-.17 * k, .5 * k, .06], [.2 * k, .12 * k, .18 * k]);
+    if (s === 2) { const r = rng(seed); for (let i = 0; i < 10; i++) { const a = r() * 6.28; P(L, icoS(1), i % 3 ? '#3b3528' : '#9aa63a', [Math.cos(a) * .3 * k, (.44 + r() * .14) * k, (Math.sin(a) * .26 + .05) * k], .025); } }
   },
 };
 function genericCrop(L, s, seed, tint) {
   bed(L, 2, .6, seed, (x, z, r) => {
     const R = [.05, .1, .15][s];
-    P(L, ico(0), '#6f9a3a', [x, R * .5, z], [R, R * .6, R]);
-    if (s === 2) P(L, ico(0), tint || '#c9a04a', [x, R * 1.1, z], R * .5);
+    P(L, icoS(1), '#6f9a3a', [x, R * .5, z], [R, R * .6, R]);
+    if (s === 2) P(L, icoS(1), tint || '#c9a04a', [x, R * 1.1, z], R * .5);
   });
 }
 function cropGeo(id, stage, variant, old) {
@@ -363,21 +446,21 @@ function critterGeo(id) {
   const kind = { sparrow: 'bird', woodpecker: 'bird', owl: 'owl', snail: 'snail', worm: 'worm', bee: 'bee', swarm: 'bee', cicada: 'bee', lizard: 'lizard' }[id] || 'bird';
   return model('critter:' + kind, () => { const L = [];
     if (kind === 'bird' || kind === 'owl') {
-      P(L, ico(0), '#8a6a4a', [0, .1, 0], [.07, .06, .09]); P(L, ico(0), kind === 'owl' ? '#a88a62' : '#6b4f36', [0, .16, .06], .045);
+      P(L, icoS(1), '#8a6a4a', [0, .1, 0], [.07, .06, .09]); P(L, icoS(1), kind === 'owl' ? '#a88a62' : '#6b4f36', [0, .16, .06], .045);
       P(L, cone(4), '#e0a030', [0, .16, .11], [.012, .04, .012], [Math.PI / 2, 0, 0]);
       P(L, oct(), '#5b4430', [-.07, .11, -.01], [.02, .03, .07]); P(L, oct(), '#5b4430', [.07, .11, -.01], [.02, .03, .07]);
       P(L, box(), '#5b4430', [0, .09, -.1], [.04, .01, .06], [.4, 0, 0]);
     } else if (kind === 'snail') {
-      P(L, ico(0), '#9a6a3a', [0, .07, -.02], [.06, .06, .05]); P(L, ico(0), '#c79a5a', [0, .07, -.02], [.035, .035, .055]);
+      P(L, icoS(1), '#9a6a3a', [0, .07, -.02], [.06, .06, .05]); P(L, icoS(1), '#c79a5a', [0, .07, -.02], [.035, .035, .055]);
       P(L, box(), '#b7a88a', [0, .015, .03], [.04, .03, .14]);
     } else if (kind === 'worm') {
-      for (let i = 0; i < 5; i++) P(L, ico(0), '#d98a8a', [Math.sin(i) * .03, .02, i * .03 - .06], .02);
+      for (let i = 0; i < 5; i++) P(L, icoS(1), '#d98a8a', [Math.sin(i) * .03, .02, i * .03 - .06], .02);
     } else if (kind === 'bee') {
-      P(L, ico(0), '#e8b83a', [0, .2, 0], [.04, .035, .055]); P(L, box(), '#2b2116', [0, .2, -.01], [.082, .072, .012]);
+      P(L, icoS(1), '#e8b83a', [0, .2, 0], [.04, .035, .055]); P(L, box(), '#2b2116', [0, .2, -.01], [.082, .072, .012]);
       P(L, oct(), '#ffffff', [-.04, .24, 0], [.04, .005, .025]); P(L, oct(), '#ffffff', [.04, .24, 0], [.04, .005, .025]);
     } else {
       P(L, box(), '#6f9a3a', [0, .02, 0], [.04, .025, .14]); P(L, cone(4), '#6f9a3a', [0, .02, -.13], [.015, .12, .015], [-Math.PI / 2, 0, 0]);
-      P(L, ico(0), '#7fb04a', [0, .03, .08], .025);
+      P(L, icoS(1), '#7fb04a', [0, .03, .08], .025);
     }
     return L; });
 }
@@ -465,9 +548,9 @@ function buildWorld() {
   }
   const patched = m => { m.onBeforeCompile = mistPatch; return m; };
   const STD = o => patched(new THREE.MeshStandardMaterial(Object.assign({ flatShading: true, roughness: .9, metalness: 0 }, o)));
-  const mat = STD({ vertexColors: true });
+  const mat = STD({ vertexColors: true, flatShading: false });
   const smoothMat = STD({ vertexColors: true, flatShading: false });
-  const glowM = STD({ vertexColors: true, emissive: '#ffb050', emissiveIntensity: 0 });
+  const glowM = STD({ vertexColors: true, flatShading: false, emissive: '#ffb050', emissiveIntensity: 0 });
 
   /* ----- lights ----- */
   const hemi = new THREE.HemisphereLight('#e3ecee', '#8c8a6c', 1.3);
@@ -916,7 +999,7 @@ function buildWorld() {
     camera.position.copy(DIR).multiplyScalar(30); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
     const inv = camera.matrixWorldInverse; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const p of pts) { _v.set(p[0], p[1], p[2]).applyMatrix4(inv); x0 = Math.min(x0, _v.x); x1 = Math.max(x1, _v.x); y0 = Math.min(y0, _v.y); y1 = Math.max(y1, _v.y); }
-    const aspect = w / h, size = Math.max((x1 - x0) / 2 / aspect, (y1 - y0) / 2) * 1.07;
+    const aspect = w / h, size = Math.max((x1 - x0) / 2 / aspect, (y1 - y0) / 2) * 1.16;
     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
     cam.goalLook.set(0, 0, 0).addScaledVector(right, (x0 + x1) / 2).addScaledVector(up, (y0 + y1) / 2);
     cam.goalSize = size;
