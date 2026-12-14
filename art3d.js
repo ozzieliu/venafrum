@@ -545,7 +545,7 @@ function buildWorld() {
   const shadeTex = new THREE.DataTexture(shadeData, SW, SH, THREE.RGBAFormat); shadeTex.magFilter = shadeTex.minFilter = THREE.LinearFilter; shadeTex.needsUpdate = true;
   const lockData = new Uint8Array(W * H * 4), lockCur = new Float32Array(W * H), lockGoal = new Float32Array(W * H);
   const lockTex = new THREE.DataTexture(lockData, W, H, THREE.RGBAFormat); lockTex.magFilter = lockTex.minFilter = THREE.NearestFilter; lockTex.needsUpdate = true;
-  const U = { uTime: { value: 0 }, uMist: { value: 0 }, uMistColor: { value: new THREE.Color('#e8ece8') }, uLock: { value: lockTex }, uShade: { value: shadeTex },
+  const U = { uTime: { value: 0 }, uMist: { value: 0 }, uMistColor: { value: new THREE.Color('#e8ece8') }, uLock: { value: lockTex }, uHeat: { value: 0 }, uShade: { value: shadeTex },
     uGridMin: { value: new THREE.Vector2(-ox - .5, -oz - .5) }, uGridSize: { value: new THREE.Vector2(W, H) } };
   const NOISE = `
     float m3h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -559,7 +559,7 @@ function buildWorld() {
         m3w = instanceMatrix * m3w;
       #endif
       vM3W = (modelMatrix * m3w).xyz;`);
-    sh.fragmentShader = `varying vec3 vM3W; uniform float uTime, uMist; uniform vec3 uMistColor; uniform sampler2D uLock, uShade; uniform vec2 uGridMin, uGridSize;\n${NOISE}\n` +
+    sh.fragmentShader = `varying vec3 vM3W; uniform float uTime, uMist, uHeat; uniform vec3 uMistColor; uniform sampler2D uLock, uShade; uniform vec2 uGridMin, uGridSize;\n${NOISE}\n` +
       sh.fragmentShader.replace('#include <fog_fragment>', `#include <fog_fragment>
       {
         vec2 wp = vM3W.xz;
@@ -577,6 +577,8 @@ function buildWorld() {
         float dap = smoothstep(.3, .7, m3n(wp * 5.5 + vec2(uTime * .04, 0.0)) * .6 + m3n(wp * 11.0) * .4);
         float fall = 1.0 - smoothstep(.55, 1.5, vM3W.y);
         gl_FragColor.rgb *= mix(vec3(1.0), vec3(.42, .48, .58) + .14 * dap, shd * fall);
+        { float l = dot(gl_FragColor.rgb, vec3(.3, .59, .11)); // heat: dry, sun-bleached colours
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(l), gl_FragColor.rgb, .85) * vec3(1.14, 1.05, .8), uHeat); }
         gl_FragColor.rgb = mix(gl_FragColor.rgb, uMistColor, clamp(max(m, g), 0.0, .85));
       }`);
   }
@@ -840,7 +842,7 @@ function buildWorld() {
     if (kind === 'sign') d.cost = (el.textContent || '').trim();
     if (kind === 'tile') {
       const t = V.state.tiles[el.dataset.key] || {}, N = CONFIG.ticksPerCrop;
-      Object.assign(d, { key: el.dataset.key, parched: parchedX(x), wet: c.contains('wet'), shade: c.contains('shade'), rich: c.contains('rich'), mosaic: c.contains('mosaic'), well: !!t.well,
+      Object.assign(d, { key: el.dataset.key, parched: parchedX(x) || (wxNow === 'heat' && !c.contains('wet')), wet: c.contains('wet'), shade: c.contains('shade'), rich: c.contains('rich'), mosaic: c.contains('mosaic'), well: !!t.well,
         crop: t.crop || null, old: !!t.old, ripe: !!t.crop && t.ticks >= N, stage: !t.crop ? -1 : t.ticks >= N ? 2 : t.ticks < N / 3 ? 0 : 1 });
       const pb = el.querySelector('.pbar'), tk = el.querySelector('.tick');
       d.lab = (pb ? pb.outerHTML : '') + (tk ? `<span>${tk.textContent}</span>` : '');
@@ -1011,7 +1013,8 @@ function buildWorld() {
   };
   const KEYS = [[0, 'night'], [5, 'night'], [6.3, 'dawn'], [8.5, 'day'], [16, 'day'], [17.8, 'golden'], [19.3, 'dusk'], [20.8, 'night'], [24, 'night']];
   const MIST = [[0, .55], [5, .7], [7, .8], [9, .35], [10.5, 0], [19.5, 0], [21, .25], [24, .55]];
-  let pinnedHour = null, mistOverride = null, glowNow = 0;
+  let pinnedHour = null, mistOverride = null, glowNow = 0, wxOverride = null, wxNow = 'clear';
+  const readWeather = () => { if (wxOverride) return wxOverride; try { return (V.weather && V.weather()) || 'clear'; } catch (e) { return 'clear'; } };
   const _sunDir = new THREE.Vector3(7, 20, 11);
   const ca = new THREE.Color(), cb = new THREE.Color(), va = new THREE.Vector3(), vb = new THREE.Vector3();
   function applyLight() {
@@ -1024,10 +1027,19 @@ function buildWorld() {
     mix(A.bg, B.bg, scene.background);
     _sunDir.copy(va.fromArray(A.pos).lerp(vb.fromArray(B.pos), u)).normalize().multiplyScalar(20); sun.position.copy(cam.look).add(_sunDir); sun.target.position.copy(cam.look);
     glowNow = lerp(A.glow, B.glow, u);
+    const wx = readWeather(); if (wx !== wxNow) { wxNow = wx; rain.visible = wx === 'rain'; if (running) setTimeout(sync, 0); }
+    if (wxNow === 'rain') { // overcast: soft grey light, no hard shadows, lamps lit early
+      sun.intensity *= .3; sun.color.lerp(cb.set('#c8d0d8'), .6); hemi.color.lerp(cb.set('#b8c2cc'), .5); hemi.intensity *= .95;
+      scene.background.lerp(cb.set('#8e99a2'), .65); glowNow = Math.max(glowNow, .25);
+    } else if (wxNow === 'heat') { // heat: warm white glare, bleached sky
+      sun.color.lerp(cb.set('#ffd9a0'), .45); sun.intensity *= 1.15; hemi.groundColor.lerp(cb.set('#b08a50'), .5);
+      scene.background.lerp(cb.set('#f1dcb0'), .6);
+    }
     glowM.emissiveIntensity = glowNow * 1.6;
     lamps.forEach(l => { l.intensity = glowNow * 3.5; });
     let m = 0; for (let i = 0; i < MIST.length - 1; i++) if (h >= MIST[i][0] && h <= MIST[i + 1][0]) m = lerp(MIST[i][1], MIST[i + 1][1], smooth(MIST[i][0], MIST[i + 1][0], h));
-    U.uMist.value = mistOverride ?? m;
+    U.uHeat.value = wxNow === 'heat' ? 1 : 0;
+    U.uMist.value = mistOverride ?? (wxNow === 'rain' ? Math.max(m, .3) : wxNow === 'heat' ? m * .3 : m);
     U.uMistColor.value.copy(scene.background).lerp(cb.set('#f4f6f4'), .7 * (1 - glowNow));
     puffs.forEach(p => p.material.color.copy(U.uMistColor.value));
     host.style.background = '#' + scene.background.getHexString();
@@ -1140,15 +1152,16 @@ function buildWorld() {
     const st = { node: 'porch', path: [], pose: 'stand', wait: 2, goal: null, visitor: 0, wag: 0, sitFor: 0, lastVis: 0 };
     const p0 = wp('porch'); root.position.copy(p0);
     let poseK = 0, phase = 0;
-    function goal(h) {
+    function goal(h, wx) {
       if (h >= 21 || h < 6) return ['porch', 'sleep'];
+      if (wx === 'rain') return ['porch', 'lie'];
       if (st.visitor > 0) return ['gap', 'sit'];
-      if (h >= 11.5 && h < 14.5) return ['nap', 'lie'];
+      if (h >= 11.5 && h < (wx === 'heat' ? 17 : 14.5)) return ['nap', 'lie'];
       return null;
     }
-    function step(dt, t, h, visitors) {
+    function step(dt, t, h, visitors, wx) {
       if (visitors > st.lastVis) st.visitor = 25; st.lastVis = visitors; if (st.visitor > 0) st.visitor -= dt;
-      const g = goal(h);
+      const g = goal(h, wx);
       if (!st.path.length) {
         if (g && st.node !== g[0]) st.path = route(st.node, g[0]);
         else if (g) st.pose = st.sitFor > 0 ? 'sit' : g[1];
@@ -1180,6 +1193,22 @@ function buildWorld() {
   })();
   pickables.push(dog.pick);
 
+  /* ----- rain: streaks that fall through the view while it rains ----- */
+  const RN = 700, rainPos = new Float32Array(RN * 6), rainSeed = new Float32Array(RN * 3);
+  for (let i = 0; i < RN; i++) { rainSeed[i * 3] = Math.random(); rainSeed[i * 3 + 1] = Math.random(); rainSeed[i * 3 + 2] = Math.random(); }
+  const rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+  const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: '#dde6ee', transparent: true, opacity: .5, depthWrite: false }));
+  rain.frustumCulled = false; rain.visible = false; rain.renderOrder = 5; scene.add(rain);
+  function stepRain(t) {
+    const a = renderer.domElement.clientWidth / (renderer.domElement.clientHeight || 1), sx = cam.size * a * 1.3, sz = cam.size * 2.2, top = 3;
+    for (let i = 0; i < RN; i++) {
+      const fall = (rainSeed[i * 3 + 2] + t * (.9 + rainSeed[i * 3 + 2] * .3)) % 1, x = cam.look.x + (rainSeed[i * 3] - .5) * 2 * sx, z = cam.look.z + (rainSeed[i * 3 + 1] - .5) * 2 * sz;
+      const y = top * (1 - fall), k = i * 6;
+      rainPos[k] = x; rainPos[k + 1] = y; rainPos[k + 2] = z; rainPos[k + 3] = x - .02; rainPos[k + 4] = y - .16; rainPos[k + 5] = z + .03;
+    }
+    rainGeo.attributes.position.needsUpdate = true;
+  }
+
   /* ----- loop ----- */
   let dirty = true, raf = 0, last = performance.now(), running = false, lightTimer = 0;
   const clock0 = performance.now();
@@ -1200,7 +1229,8 @@ function buildWorld() {
       if (c && c.glow) { c.glow.material.opacity = .12 + Math.sin(t * 3 + c.phase) * .07; dirty = true; }
       if (c && c.hint) { c.hint.material.opacity = .5 + Math.sin(t * 5) * .5; dirty = true; }
     }
-    { const now2 = new Date(), hh = pinnedHour ?? now2.getHours() + now2.getMinutes() / 60; dog.step(dt, t, hh, Math.max(0, visCount)); dirty = true; }
+    { const now2 = new Date(), hh = pinnedHour ?? now2.getHours() + now2.getMinutes() / 60; dog.step(dt, t, hh, Math.max(0, visCount), wxNow); dirty = true; }
+    if (rain.visible) stepRain(reduceMotion ? 0 : t);
     stepCamera(dt);
     if (fx.length) { stepFx(dt); dirty = true; }
     if (dirty) { renderer.render(scene, camera); dirty = false; }
@@ -1214,6 +1244,7 @@ function buildWorld() {
     stop() { running = false; cancelAnimationFrame(raf); clearInterval(lightTimer); },
     setHour(h) { pinnedHour = h; applyLight(); renderer.render(scene, camera); },
     setMist(m) { mistOverride = m; applyLight(); renderer.render(scene, camera); },
+    setWeather(w) { wxOverride = w || null; applyLight(); },
     render() { sync(); renderer.render(scene, camera); },
     snapCamera() { cam.snap = true; fit(true); renderer.render(scene, camera); },
     get cells() { return cells; },
@@ -1239,6 +1270,7 @@ window.venafrum3d = {
   get world() { return three; },
   setHour: h => three && three.setHour(h),
   setMist: m => three && three.setMist(m),
+  setWeather: w => three && three.setWeather(w),
   simple: () => { setPref('simple'); stop(); },
   full: () => { setPref('3d'); start(); },
 };
