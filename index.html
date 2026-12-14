@@ -760,7 +760,7 @@ function augurOrder(S, at) {
 function startWeather(S) {
   const W = S.weather || (S.weather = {});
   W.seed = (rand(S) * 4294967296) >>> 0; W.since = nextWatch(S.now); W.asked = true; // the rest of this watch stays clear
-  emit('Tertius the augur will read the sky for you. Tap the weather sign to see his forecast.', 'good');
+  emit(typeof STORY_DATA !== 'undefined' ? STORY_DATA.augur.started : 'Tertius the augur will read the sky for you. Tap the weather sign to see his forecast.', 'good');
 }
 function groundOf(S, x, y, t, ignoreBucket) {
   const w = wetSource(S, x, y, t, ignoreBucket);
@@ -1998,6 +1998,7 @@ const STORY_DATA = {
     decimus:  { name: 'Decimus',   title: 'Colony surveyor',      art: '📐', visitor: 'steward' },
     lucilla:  { name: 'Lucilla',   title: 'Trader from Capua',    art: '🧺', visitor: 'trader' },
     publius:  { name: 'Publius',   title: 'Your neighbor',        art: '👴', visitor: 'legionary' },
+    tertius:  { name: 'Tertius',   title: 'Augur',                art: '🐦', visitor: 'augur' },
   },
 
   /* ---- chapters: one per renown level --------------------------------
@@ -2236,6 +2237,55 @@ const STORY_DATA = {
 
   /* ---- milestones: a short scroll and a small gift, once per farm ----
      check(S) says when it has happened. gift may include coins. */
+  /* ---- Tertius the augur (v0.4 weather) ------------------------------
+     intro: scroll when his sealed tablet first appears at the gate.
+     say: his tablet text (copied into CONFIG.weather.augur.say at load).
+     started: toast when his order is filled and weather begins.
+     omens[kind]: one line per forecast watch, picked by STORY.omen(kind, watchStart).
+       'unclear' is ready for when forecasts become less reliable.
+     turns[kind]: short toast when the sky actually changes to that kind. */
+  augur: {
+    intro: [
+      ['n', 'A thin man in a striped {trabea|an augur\'s striped robe} stops at your fence, a curved {lituus|augur\'s staff} in his hand. He is looking up, not at you.'],
+      ['tertius', 'Tertius, augur. I read the will of the gods in the flight of birds, and the birds have been talking about your farm.'],
+      ['tertius', 'Rain, heat, clear skies: they always tell me first. Bring poppies and garlic for my offering, and I will tell you.'],
+      ['gaius', 'Listen to him. In the legion we never crossed a river without asking the sacred chickens first.'],
+      ['n', 'Once his offering is made, the sky will turn with every {vigilia|a six-hour watch}, and Tertius will post his forecast each morning.'],
+    ],
+    say: 'The birds told me of your farm. Three poppies and two garlic for my offering, and I will read the sky for you.',
+    started: 'Tertius burns your poppies and garlic and studies the smoke. "From the next watch, I read the sky for you. Tap the weather sign to see it."',
+    omens: {
+      clear: [
+        'Swallows fly high over the Volturnus. {Serenum|clear sky}: a fair watch.',
+        'An eagle crosses from the left, the lucky side. Clear skies.',
+        'Kites circle lazily above the Matese. The sky keeps its peace.',
+        'Sparrows chatter on the hut roof and nobody hurries. Fair weather.',
+      ],
+      rain: [
+        'Swallows skim low over the river. {Imber|rain}: rain is coming.',
+        'Crows call to each other from the cypresses. Rain before long.',
+        'Ants carry their eggs uphill, just as Virgil wrote. Rain.',
+        'Ducks shake their feathers on the bank as if already wet. Rain.',
+      ],
+      heat: [
+        'Cicadas shout from the olives before the sun is high. {Aestus|heat}: a hot watch.',
+        'Not a bird moves at noon. Even the crows hide in the shade. Heat.',
+        'Lizards bask on every wall, and the hawk hangs still in the sky. Heat.',
+        'The Dog Star rose bright last night. Ferox approves. Heat.',
+      ],
+      unclear: [
+        'The birds fly every which way. Even an augur shrugs sometimes.',
+        'A single crow, then nothing at all. The signs are unclear.',
+        'Mixed signs: a swallow low, a kite high. Tertius will look again next watch.',
+      ],
+    },
+    turns: {
+      rain: ['The first drops patter on the hut roof. Thirsty beds drink deep.', 'Rain sweeps up the valley, just as Tertius said.'],
+      heat: ['Heat shimmers over the beds. Poppies and garlic love it. Water your thirsty crops.', 'The air goes still and hot. The cicadas are delighted.'],
+      clear: ['The sky clears. A plain, fair watch.', 'The clouds move on toward Capua. Fair weather again.'],
+    },
+  },
+
   milestones: [
     { id: 'omen', title: 'A sign from the gods', check: S => S.stats.omens > 0, gift: { bucket: 1 }, lines: [
         ['tullia', 'An omen, in your own field! The {augures|priests who read signs} in Rome would be jealous.'],
@@ -2280,6 +2330,7 @@ const STORY_DATA = {
    ===================================================================== */
 const STORY = (() => {
   const D = STORY_DATA;
+  if (typeof CONFIG !== 'undefined' && CONFIG.weather && CONFIG.weather.augur) CONFIG.weather.augur.say = D.augur.say.replace(/\{([^|}]+)\|[^}]+\}/g, '$1');
   let forced = null; // debug: pretend a festival is on
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -2390,6 +2441,7 @@ const STORY = (() => {
       return false;
     });
     milestones(S);
+    augurStep(S);
     placeOrders(S);
   }
 
@@ -2444,7 +2496,27 @@ const STORY = (() => {
     }
     if (got.length) emit('Received ' + got.join(', ') + '.', 'good');
   }
+  /* ---- the augur: intro scroll, and a toast when the sky turns ---- */
+  function augurStep(S) {
+    const st = S.story;
+    if (S.slots.some(s => s.order && s.order.augur)) queueScene(S, 'augur:intro');
+    if (typeof weatherOn !== 'function' || !weatherOn(S)) return;
+    const kind = weatherAt(S, S.now), w = watchStart(S.now);
+    if (st.wx && st.wx.at !== w && st.wx.kind !== kind && S.now - w < HOUR) {
+      const pool = D.augur.turns[kind] || [];
+      if (pool.length) emit(plain(pool[hash('turn' + w) % pool.length]), 'good');
+    }
+    if (!st.wx || st.wx.at !== w) st.wx = { at: w, kind };
+  }
+  // One omen line for a forecast watch. Same watch, same words. kind may be 'unclear'.
+  function omenRich(kind, t) { const pool = D.augur.omens[kind] || D.augur.omens.unclear; return rich(pool[hash(kind + ':' + (t || 0)) % pool.length]); }
+  function omen(kind, t) {
+    const pool = D.augur.omens[kind] || D.augur.omens.unclear;
+    return plain(pool[hash(kind + ':' + (t || 0)) % pool.length]);
+  }
+
   function sceneOf(S, q) {
+    if (q.id === 'augur:intro') return { kicker: 'Augur', title: 'Tertius reads the birds', lines: D.augur.intro };
     if (q.id.startsWith('ch')) { const n = +q.id.slice(2), ch = D.chapters[n]; return { kicker: 'Caput ' + roman(n), title: ch.title, lines: ch.lines, gift: ch.gift }; }
     if (q.id.startsWith('ms:')) { const m = D.milestones.find(x => 'ms:' + x.id === q.id); return { kicker: 'Primum', title: m.title, lines: m.lines, gift: m.gift }; }
     const f = D.festivals.find(x => x.id === q.fest);
@@ -2617,7 +2689,7 @@ i.la{text-decoration:underline dotted;cursor:help}
   }
 
   return {
-    DATA: D, step, onFill, festivalAt, donate, donations, state,
+    DATA: D, step, onFill, festivalAt, donate, donations, state, omen, omenHTML: (kind, t) => omenRich(kind, t),
     happen, debug: { festival(id) { forced = id || null; }, happen(S, id) { return happen(S, id || true); }, replay(S) { S.story = null; } },
   };
 })();
