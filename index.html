@@ -503,6 +503,11 @@ const CONFIG = {
   storehouse: { baseCap: 30, upgrades: [ { add: 15, cost: 400 }, { add: 15, cost: 800 }, { add: 15, cost: 1600 } ] },
   well: { cost: 500, level: 3 },
   renownLevels: [0, 60, 180, 400, 700, 1100, 1600, 2200],
+  // v0.4 weather: none until the augur's order is filled (renown 3). Watches are 6h, local time.
+  weather: { unlockLevel: 3, watchHours: 6, odds: [['clear', 65], ['rain', 20], ['heat', 15]], forecastWatches: 4,
+             kinds: { clear: { icon: '☀️', name: 'Clear', latin: 'serenum' }, rain: { icon: '🌧️', name: 'Rain', latin: 'imber' }, heat: { icon: '🔥', name: 'Heat', latin: 'aestus' } },
+             augur: { lines: [['poppy', 3], ['garlic', 2]], coins: 60, renown: 25, extras: { bucket: 2 },
+                      say: 'The birds have told me of your farm. Poppies and garlic for my offering, and I will read the sky for you each morning.' } },
   start: { coins: 30, inv: { seed_lettuce: 6, seed_fava: 4, bucket: 2 } },
   wetSoilFindBonus: 0.10,
   seedReturn: 0.10,
@@ -579,6 +584,7 @@ const CONFIG = {
                    wants: { worm: 1, snail: 1, bee: 1, cicada: 1, sparrow: 1, lizard: 1, poppy: 1, fig: 1 }, omenLineChance: .15, wildlife: ['worm', 'snail', 'bee', 'cicada', 'sparrow', 'lizard'] },
       garland:   { name: 'Flavia',   title: 'Garland maker',      weight: 15, mult: [1.4, 1.6], renown: [8, 12],  qtyMult: 1,   olive: 0,
                    wants: { poppy: 4, mint: 2 }, wildlife: ['bee', 'cicada'] },
+      augur:     { name: 'Tertius', title: 'Augur', weight: 0, mult: [1, 1], renown: [25, 25], qtyMult: 1, olive: 0, wants: {} }, // only placed by augurOrder()
       steward:   { name: 'Septimus', title: 'Villa steward',      weight: 10, mult: [2.0, 2.5], renown: [30, 50], qtyMult: 2,   olive: 1, minLevel: 4,
                    wants: { fig: 1, emmer: 1, cucumber: 1 }, minLines: 2, omenGiftChance: .25, hurry: true, wildlife: ['sparrow', 'snail'] },
     },
@@ -611,7 +617,7 @@ const ART = {
   worm: '🪱', snail: '🐌', bee: '🐝', cicada: '🦗', sparrow: '🐦', lizard: '🦎',
   swarm: '🍯', woodpecker: '🪶', owl: '🦉',
   bucket: '🫙', well: '⛲', shrine: '🏛️', forum: '🏺', store: '🧺', renown: '🏅', coin: '<i class="coin"></i>',
-  trader: '🧔', healer: '👵', legionary: '🛡️', temple: '🕯️', garland: '💐', steward: '📜',
+  trader: '🧔', healer: '👵', legionary: '🛡️', temple: '🕯️', garland: '💐', steward: '📜', augur: '🐦',
   seed: '🌰', sapling: '🌱',
   // each crop's tint frames its tile, so beds read at a glance even while everything is a sprout
   tint: { lettuce: '#c6ea5c', mint: '#2fb39a', fava: '#4a6f1c', poppy: '#e2453a', cabbage: '#8cc7d6', garlic: '#f4ecdc',
@@ -722,10 +728,45 @@ function shadeSource(S, x, y) {
 }
 // East of the river the land is a sun-baked hillside: dry-loving crops thrive there.
 function parched(x) { return x > CONFIG.grid.riverX + 1; }
+/* ---------- weather (v0.4) ---------------------------------------------
+   Deterministic per 6h watch from S.weather.seed, so catch-up, forecast and
+   growth all agree. S.weather = { seed, since, asked } is created lazily. */
+function watchStart(t) { const d = new Date(t), W = CONFIG.weather.watchHours; d.setHours(Math.floor(d.getHours() / W) * W, 0, 0, 0); return d.getTime(); }
+function nextWatch(t) { const d = new Date(watchStart(t)); d.setHours(d.getHours() + CONFIG.weather.watchHours); return d.getTime(); }
+function watchIndex(t) { return dayIndex(t) * 24 + new Date(watchStart(t)).getHours(); }
+function weatherAt(S, t) {
+  const W = S.weather; if (!W || !W.since || t < W.since) return 'clear';
+  let h = (W.seed ^ Math.imul(watchIndex(t), 0x9E3779B1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); h = (h ^ (h >>> 16)) >>> 0;
+  let r = h / 4294967296 * CONFIG.weather.odds.reduce((a, o) => a + o[1], 0);
+  for (const [id, w] of CONFIG.weather.odds) if ((r -= w) < 0) return id;
+  return 'clear';
+}
+function weatherOn(S) { return !!(S.weather && S.weather.since); }
+// current watch plus the next N, each { from, to, kind }. The augur is never wrong (v0.4).
+function forecast(S, n = CONFIG.weather.forecastWatches) {
+  if (!weatherOn(S)) return [];
+  const out = []; let t = Math.max(S.now, S.weather.since);
+  for (let i = 0; i <= n; i++) { const from = i ? t : watchStart(t), to = nextWatch(t); out.push({ from, to, kind: weatherAt(S, t) }); t = to; }
+  return out;
+}
+function augurDue(S) { return level(S) >= CONFIG.weather.unlockLevel && !weatherOn(S) && !(S.weather && S.weather.asked) && !S.slots.some(s => s.order && s.order.augur); }
+function augurOrder(S, at) {
+  const A = CONFIG.weather.augur;
+  (S.weather || (S.weather = { seed: 0, since: 0 })).asked = true;
+  return { visitor: 'augur', augur: true, lines: A.lines.map(([id, qty]) => ({ id, qty })), coins: A.coins, renown: A.renown, extras: Object.assign({}, A.extras),
+           arrived: at, expires: null, hurry: false, say: A.say };
+}
+function startWeather(S) {
+  const W = S.weather || (S.weather = {});
+  W.seed = (rand(S) * 4294967296) >>> 0; W.since = nextWatch(S.now); W.asked = true; // the rest of this watch stays clear
+  emit('Tertius the augur will read the sky for you. Tap the weather sign to see his forecast.', 'good');
+}
 function groundOf(S, x, y, t, ignoreBucket) {
   const w = wetSource(S, x, y, t, ignoreBucket);
   if (w) return { kind: 'wet', label: 'Wet from the ' + wetName(w) };
   if (parched(x)) return { kind: 'dry', label: 'Dry hillside' };
+  if (weatherAt(S, t) === 'heat') return { kind: 'dry', label: 'Parched by the heat' };
   return { kind: 'plain', label: 'Plain ground' };
 }
 const wetName = w => w === 'bucket' ? 'water jar' : w;
@@ -735,6 +776,7 @@ function wetSource(S, x, y, t, ignoreBucket) {
   const tile = tileAt(S, x, y);
   if (!ignoreBucket && tile && tile.wetUntil > t) return 'bucket';
   if (S.rainUntil > t) return 'rain'; // set by story happenings: a passing shower wets every tile
+  if (weatherAt(S, t) === 'rain') return 'rain';
   return null;
 }
 
@@ -814,7 +856,7 @@ function advance(S, t) {
         slot.order = null;
         continue;
       }
-      if (!slot.order && t >= slot.next) { slot.order = genOrder(S, slot.next); continue; }
+      if (!slot.order && t >= slot.next) { slot.order = augurDue(S) ? augurOrder(S, slot.next) : genOrder(S, slot.next); continue; }
       break;
     }
   }
@@ -1041,6 +1083,7 @@ function fillOrder(S, i) {
   const V = CONFIG.visitors.types[o.visitor];
   emit(`${o.name || V.name} thanks you: +${o.coins} as, +${o.renown} renown${Object.keys(ex).length ? ', plus ' + Object.entries(ex).map(([id, n]) => n + ' ' + ITEMS[id].name.toLowerCase()).join(', ') : ''}.`, 'good');
   if (o.story && typeof STORY !== 'undefined') STORY.onFill(S, o); // story.js: sealed story tablets
+  if (o.augur) startWeather(S);
   slot.order = null;
   slot.next = S.now + CONFIG.visitors.arrivalMinutes * MIN + (rand(S) * 2 - 1) * CONFIG.visitors.arrivalJitterMinutes * MIN;
   return ok();
@@ -1048,6 +1091,7 @@ function fillOrder(S, i) {
 function dismissOrder(S, i) {
   const slot = S.slots[i]; if (!slot.order) return fail('No order.');
   if (slot.order.tutorial) return fail('Marcus is patient. Try growing his lettuce!');
+  if (slot.order.augur && S.weather) S.weather.asked = false; // he will come back another day
   slot.order = null; slot.next = S.now + CONFIG.visitors.dismissCooldownMinutes * MIN; S.stats.ordersDismissed++;
   return ok();
 }
@@ -1919,7 +1963,7 @@ if (typeof document !== 'undefined') (function UI() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   window.addEventListener('pagehide', save);
   // expose for console play and testing
-  Object.assign(window, { venafrum: { get state() { return S; }, CONFIG, ITEMS, ART, simulate, act, botSession, level, storeUsed, storeCap, render: renderAll, setMult: m => { MULT = m; } } });
+  Object.assign(window, { venafrum: { get state() { return S; }, CONFIG, ITEMS, ART, simulate, act, botSession, level, storeUsed, storeCap, weather: (st = S, t) => weatherAt(st, t == null ? st.now : t), forecast: (st = S) => forecast(st), render: renderAll, setMult: m => { MULT = m; } } });
 })();
 </script>
 <script>
