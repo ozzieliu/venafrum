@@ -364,7 +364,8 @@ main>section:last-child h2{font-size:13px;margin:0 0 6px}
 #slots{grid-template-columns:1fr}
 .tablet .wax{min-height:0}
 footer{flex:none;padding:0 0 4px;font-size:12px;line-height:1}
-footer button{min-height:30px}
+footer button{min-height:30px;position:relative}
+footer button::after{content:"";position:absolute;inset:-7px -2px}  /* 44px touch area without a taller footer */
 
 /* medium widths: icon-only places and a smaller brand keep one row */
 @media(max-width:1180px){
