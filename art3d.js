@@ -503,7 +503,7 @@ function buildWorld() {
   const riverHW = wz => { const gz = wz + oz; return .4 + .14 * smooth(-.5, -2.5, gz) + .12 * smooth(H - .5, H + 1, gz); };
 
   /* ----- terrain bounds ----- */
-  const X0 = -ox - .5 - 2.1, X1 = ox + .5 + 1.5, Z0 = -oz - .5 - 3.7, Z1 = oz + .5 + .55;
+  const X0 = -ox - .5 - 4.6, X1 = ox + .5 + 4, Z0 = -oz - .5 - 3.7, Z1 = oz + .5 + 3.6;
   const inGrid = (wx, wz) => wx > -ox - .5 && wx < ox + .5 && wz > -oz - .5 && wz < oz + .5;
   function hAt(wx, wz) {
     let h = (noise2(wx * 1.2, wz * 1.2) - .5) * .07;
@@ -574,32 +574,33 @@ function buildWorld() {
     return best;
   }
   function terrain() {
-    const sx = Math.round((X1 - X0) * 4), sz = Math.round((Z1 - Z0) * 4);
+    // smooth ground: shared vertices with blended colours, so regions fade into each other instead of making a triangle checkerboard
+    const sx = Math.round((X1 - X0) * 8), sz = Math.round((Z1 - Z0) * 8);
     const pg = new THREE.PlaneGeometry(X1 - X0, Z1 - Z0, sx, sz); pg.rotateX(-Math.PI / 2); pg.translate((X0 + X1) / 2, 0, (Z0 + Z1) / 2);
-    const pa = pg.attributes.position;
+    const pa = pg.attributes.position, col = new Float32Array(pa.count * 3), road = roadPts();
+    const K = {}; for (const [n, v] of Object.entries({ grass: C.grass, grassD: '#7f8c45', grassL: '#a0a85a', hill: C.hill, hill2: C.hill2, parched: C.parched, parched2: C.parched2,
+      earth: C.earth, earth2: '#c4ab80', path: C.path, path2: '#b39a70', sand: C.sand, mud: C.mud })) K[n] = new THREE.Color(v);
+    const c = new THREE.Color(), t2 = new THREE.Color();
+    const mix = (k, w) => { if (w > 0) c.lerp(k, Math.min(1, w)); };
     for (let i = 0; i < pa.count; i++) {
       const x = pa.getX(i), z = pa.getZ(i), edge = x <= X0 + 1e-3 || x >= X1 - 1e-3 || z <= Z0 + 1e-3 || z >= Z1 - 1e-3;
-      pa.setY(i, edge ? Math.min(0, hAt(x, z)) - .02 : hAt(x, z));
+      const y = hAt(x, z); pa.setY(i, edge ? Math.min(0, y) - .02 : y);
+      const gx = x + ox, gz = z + oz, n1 = noise2(x * 1.3, z * 1.3), n2 = noise2(x * 4.1 + 7, z * 4.1 - 3), n3 = noise2(x * 9 + 2, z * 9 + 5);
+      // meadow: soft large patches of darker and lighter grass, plus fine speckle
+      c.copy(K.grass).lerp(K.grassD, smooth(.35, .7, n1) * .8).lerp(K.grassL, smooth(.55, .85, n2) * .5);
+      mix(t2.copy(K.hill).lerp(K.hill2, n2), smooth(-1.9, -2.7, gz));
+      mix(t2.copy(K.parched).lerp(K.parched2, n2), smooth(dryX - .75, dryX - .35, gx) * smooth(-.75, -.35, gz) * smooth(H - .25, H - .65, gz));
+      mix(t2.copy(K.earth).lerp(K.earth2, n2), smooth(1.05, .8, Math.hypot((gx - 2) / 1.9, (gz + .45) / .8) + (n3 - .5) * .12));
+      mix(t2.copy(K.path).lerp(K.path2, n3), smooth(.15, .08, distToPath(x, z, road) + (n2 - .5) * .05));
+      const rd = Math.abs(x - riverCX(z)) - riverHW(z);
+      mix(K.sand, smooth(.2, .05, rd) * smooth(.0, -.06, y));
+      mix(K.mud, smooth(-.06, -.14, y));
+      const v = 1 + (n3 - .5) * .06; c.r *= v; c.g *= v; c.b *= v;
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
     }
-    pg.computeVertexNormals(); const ge = pg.toNonIndexed(); pg.dispose();
-    const p = ge.attributes.position.array, col = new Float32Array(p.length), c = new THREE.Color();
-    const road = roadPts();
-    for (let t = 0; t < p.length; t += 9) {
-      const cx = (p[t] + p[t + 3] + p[t + 6]) / 3, cy = (p[t + 1] + p[t + 4] + p[t + 7]) / 3, cz = (p[t + 2] + p[t + 5] + p[t + 8]) / 3;
-      const r = noise2(cx * 2.2, cz * 2.2), gx = cx + ox, gz = cz + oz;
-      let k;
-      if (cy < -.12) k = C.mud;
-      else if (cy < -.03 && Math.abs(cx - riverCX(cz)) < riverHW(cz) + .14) k = C.sand;
-      else if (distToPath(cx, cz, road) < .1 + .03 * r) k = r < .5 ? C.path : '#b39a70';
-      else if (Math.hypot((gx - 2) / 1.9, (gz + .45) / .8) < 1) k = r < .6 ? C.earth : '#c4ab80';
-      else if (gx > dryX - .5 && gz > -.5 && gz < H - .5) k = r < .5 ? C.parched : C.parched2;
-      else if (gz < -2.3) k = r < .5 ? C.hill : C.hill2;
-      else k = r < .5 ? C.grass : C.grass2;
-      c.set(k);
-      for (let v = 0; v < 3; v++) { col[t + v * 3] = c.r; col[t + v * 3 + 1] = c.g; col[t + v * 3 + 2] = c.b; }
-    }
-    ge.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const me = new THREE.Mesh(ge, smoothMat); me.receiveShadow = true; scene.add(me);
+    pg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    pg.computeVertexNormals();
+    const me = new THREE.Mesh(pg, smoothMat); me.receiveShadow = true; scene.add(me);
   }
   function strata() { // cut-away soil layers round the diorama, with rocks poking out
     const D = [.12, .22, .3, .5], r = rng(41);
@@ -628,13 +629,13 @@ function buildWorld() {
     }
     // the cypress wood, west of the farm, with a clearing for the shrine
     const [lx, lz] = at(LAY.lararium.x, LAY.lararium.y);
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < 150; i++) {
       const x = lerp(X0 + .15, -ox - .5 - .05, r()), z = lerp(Z0 + 1.2, Z1 - .2, r());
       if (Math.hypot(x - lx, z - lz) < .55) continue;
       cypress(statics, x, hAt(x, z), z, .5 + r() * .45, .08 + r() * .05);
     }
     // hills to the north: pines, oaks, and a few cypresses
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 64; i++) {
       const x = lerp(X0 + .2, X1 - .2, r()), z = lerp(Z0 + .15, -oz - .5 - 2.2, r());
       if (Math.abs(x - riverCX(z)) < riverHW(z) + .25) continue;
       if (x > riverCX(z) && z > -oz - .5 - 3.2) continue; // leave room for the town
@@ -642,7 +643,7 @@ function buildWorld() {
       if (k < .35) umbrellaPine(statics, x, y, z, .7 + r() * .4); else if (k < .7) oak(statics, x, y, z, .8 + r() * .5, r()); else cypress(statics, x, y, z, .5 + r() * .3, .08);
     }
     // grass tufts and wildflowers off the farm
-    for (let i = 0; i < 260; i++) {
+    for (let i = 0; i < 380; i++) {
       const x = lerp(X0 + .1, X1 - .1, r()), z = lerp(Z0 + .1, Z1 - .1, r());
       if (inGrid(x, z) && r() < .7) continue;
       if (Math.abs(x - riverCX(z)) < riverHW(z) + .1) continue;
@@ -999,9 +1000,12 @@ function buildWorld() {
     camera.position.copy(DIR).multiplyScalar(30); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
     const inv = camera.matrixWorldInverse; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const p of pts) { _v.set(p[0], p[1], p[2]).applyMatrix4(inv); x0 = Math.min(x0, _v.x); x1 = Math.max(x1, _v.x); y0 = Math.min(y0, _v.y); y1 = Math.max(y1, _v.y); }
-    const aspect = w / h, size = Math.max((x1 - x0) / 2 / aspect, (y1 - y0) / 2) * 1.16;
+    const aspect = w / h, halfW = (X1 - X0) / 2 - .15;
+    // never show past the east/west edge of the land on wide screens (north-up: screen x = world x)
+    const size = Math.min(Math.max((x1 - x0) / 2 / aspect, (y1 - y0) / 2) * 1.16, halfW / aspect);
+    const cx = Math.min(Math.max((x0 + x1) / 2, X0 + .15 + size * aspect), X1 - .15 - size * aspect);
     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-    cam.goalLook.set(0, 0, 0).addScaledVector(right, (x0 + x1) / 2).addScaledVector(up, (y0 + y1) / 2);
+    cam.goalLook.set(0, 0, 0).addScaledVector(right, cx).addScaledVector(up, (y0 + y1) / 2);
     cam.goalSize = size;
     if (cam.snap || reduceMotion || !synced) { cam.look.copy(cam.goalLook); cam.size = cam.goalSize; if (synced) cam.snap = false; }
     moving = true; applyCam(); dirty = true;
