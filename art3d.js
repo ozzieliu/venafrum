@@ -340,21 +340,21 @@ function wattle(L, x0, z0, x1, z1, r) { // a woven fence along one cell edge
 /* ---------- crops: stage 0 sprout, 1 growing, 2 ripe ---------- */
 const CROP = {
   lettuce(L, s, seed) {
-    bed(L, 2, .62, seed, (x, z, r) => {
+    bed(L, 3, .78, seed, (x, z, r) => {
       if (s === 0) { P(L, oct(), '#8fc23a', [x - .03, .04, z], [.06, .02, .03], [0, r() * 3, .4]); P(L, oct(), '#a6d24a', [x + .03, .04, z], [.06, .02, .03], [0, r() * 3, -.4]); return; }
       const R = s === 1 ? .1 : .16;
       for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + r(); P(L, icoS(1), '#7fb332', [x + Math.cos(a) * R * .6, R * .35, z + Math.sin(a) * R * .6], [R * .6, R * .35, R * .45], [0, -a, .5]); }
       P(L, icoS(1), '#c6ea5c', [x, R * .55, z], [R * .55, R * .5, R * .55]);
     }); },
   mint(L, s, seed) {
-    bed(L, 3, .66, seed, (x, z, r) => {
+    bed(L, 4, .8, seed, (x, z, r) => {
       const h = [.06, .14, .22][s];
       P(L, box(), '#3b6b3f', [x, h / 2, z], [.015, h, .015]);
       for (let k = 0; k <= s; k++) { const y = h * (.45 + k * .25); P(L, oct(), '#2f8f6f', [x - .03, y, z], [.04, .015, .025], [0, r(), .3]); P(L, oct(), '#2fb39a', [x + .03, y, z], [.04, .015, .025], [0, r(), -.3]); }
       if (s === 2) P(L, oct(), '#7fd8b8', [x, h + .02, z], [.025, .03, .025]);
     }); },
   fava(L, s, seed) {
-    bed(L, 2, .6, seed, (x, z, r) => {
+    bed(L, 3, .76, seed, (x, z, r) => {
       const h = [.08, .3, .42][s];
       for (const dx of [-.06, .06]) {
         P(L, box(), '#4a6f1c', [x + dx, h / 2, z], [.02, h, .02]);
@@ -364,7 +364,7 @@ const CROP = {
       }
     }); },
   poppy(L, s, seed) {
-    bed(L, 3, .66, seed, (x, z, r) => {
+    bed(L, 4, .8, seed, (x, z, r) => {
       if (s === 0) { P(L, oct(), '#7a9a4a', [x, .03, z], [.05, .015, .03], [0, r() * 3, 0]); return; }
       const h = s === 1 ? .16 : .24;
       P(L, box(), '#6f8f45', [x, h / 2, z], [.012, h, .012], [r() * .2 - .1, 0, r() * .2 - .1]);
@@ -373,22 +373,22 @@ const CROP = {
       else { P(L, coneS(12), '#e2453a', [x, h + .02, z], [.07, -.07, .07]); P(L, icoS(1), '#2b1d1d', [x, h + .03, z], .02); }
     }); },
   cabbage(L, s, seed) {
-    bed(L, 2, .6, seed, (x, z, r) => {
+    bed(L, 3, .76, seed, (x, z, r) => {
       const R = [.06, .12, .17][s];
       for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 + r(); P(L, icoS(1), '#6fa58f', [x + Math.cos(a) * R * .7, R * .3, z + Math.sin(a) * R * .7], [R * .6, R * .25, R * .5], [0, -a, .6]); }
       if (s > 0) P(L, sph(12,8), s === 2 ? '#a7d3c0' : '#8cc7a6', [x, R * .55, z], R * (s === 2 ? .72 : .45));
     }); },
   garlic(L, s, seed) {
-    bed(L, 3, .64, seed, (x, z, r) => {
+    bed(L, 4, .78, seed, (x, z, r) => {
       const h = [.08, .18, .24][s];
       for (let k = 0; k < 3; k++) P(L, cone(4), s === 2 ? (k ? '#8a9a3a' : '#b9a84a') : '#5f8a3a', [x, h / 2, z], [.018, h, .018], [(r() - .5) * .5, 0, (r() - .5) * .5]);
       if (s === 2) P(L, icoS(1), '#f4ecdc', [x, .03, z], [.05, .04, .05]);
     }); },
   emmer(L, s, seed) {
-    bed(L, 4, .7, seed, (x, z, r) => {
+    bed(L, 6, .82, seed, (x, z, r) => {
       const h = [.07, .22, .32][s], col = s === 2 ? '#e2b13c' : s === 1 ? '#7a9a3a' : '#8ab04a';
-      for (let k = 0; k < 2; k++) {
-        const ox = (k - .5) * .04, lean = (r() - .5) * .25;
+      for (let k = 0; k < 3; k++) {
+        const ox = (k - 1) * .035, lean = (r() - .5) * .25;
         P(L, box(), col, [x + ox, h / 2, z], [.012, h, .012], [0, 0, lean]);
         if (s > 0) P(L, box(), s === 2 ? '#f0c95a' : '#9ab64a', [x + ox - Math.sin(lean) * h / 2, h + .03, z], [.025, .07, .025], [0, 0, lean]);
       }
@@ -399,7 +399,7 @@ const CROP = {
     P(L, box(), C.wood, [0, .42, 0], [.5, .025, .025]);
     if (s === 0) { for (const x of [-.15, .15]) P(L, oct(), '#5aa05a', [x, .04, 0], [.06, .02, .04], [0, r() * 3, 0]); return; }
     const reach = s === 1 ? .22 : .4;
-    for (const z of [-.08, .08]) for (let k = 0; k < (s === 1 ? 4 : 7); k++) {
+    for (const z of [-.08, .08]) for (let k = 0; k < (s === 1 ? 7 : 12); k++) {
       const x = -.2 + r() * .4, y = .05 + r() * reach;
       P(L, oct(), k % 2 ? '#2e7d3e' : '#3c9a4a', [x, y, z * (1 - y)], [.07, .02, .06], [Math.sign(z) * 1.1, r() * 3, 0]);
     }
@@ -429,7 +429,7 @@ const CROP = {
   },
 };
 function genericCrop(L, s, seed, tint) {
-  bed(L, 2, .6, seed, (x, z, r) => {
+  bed(L, 3, .76, seed, (x, z, r) => {
     const R = [.05, .1, .15][s];
     P(L, icoS(1), '#6f9a3a', [x, R * .5, z], [R, R * .6, R]);
     if (s === 2) P(L, icoS(1), tint || '#c9a04a', [x, R * 1.1, z], R * .5);
@@ -739,14 +739,19 @@ function buildWorld() {
     [6, 'house', 5.3, -3.25, 0, .4], [6, 'house', 7.0, -2.5, .5, .7], [7, 'basilica', 5.75, -3.6, 0],
   ];
   let townGrp = null, townLevel = -1;
+  const TOWN_S = .72; // forced perspective: the town across the river is built smaller
+  function haze(ge, k) { // fade vertex colours toward the sky, like distance does
+    const a = ge.attributes.color.array, sky = new THREE.Color('#dfe6e2');
+    for (let i = 0; i < a.length; i += 3) { a[i] += (sky.r - a[i]) * k; a[i + 1] += (sky.g - a[i + 1]) * k; a[i + 2] += (sky.b - a[i + 2]) * k; }
+  }
   function buildTown(lvl) {
     if (lvl === townLevel) return; townLevel = lvl;
     if (townGrp) { scene.remove(townGrp); townGrp.traverse(o => { if (o.geometry) o.geometry.dispose(); const k = pickables.indexOf(o); if (k >= 0) pickables.splice(k, 1); }); }
     townGrp = new THREE.Group(); const parts = [];
-    TOWN.forEach(([min, b, x, y, ry, v]) => { if (lvl < min) return; const [wx, wz] = at(x, y); place(parts, BUILD[b](v || 0), wx, hAt(wx, wz), wz, ry, b === 'well' ? .75 : 1); });
+    TOWN.forEach(([min, b, x, y, ry, v]) => { if (lvl < min) return; const [wx, wz] = at(x, y); place(parts, BUILD[b](v || 0), wx, hAt(wx, wz), wz, ry, (b === 'well' ? .75 : 1) * TOWN_S); });
     const [fx, fz] = at(LAY.forum.x + .3, LAY.forum.y - .3);
-    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, rr = .35 + (i % 3) * .15; P(parts, box(), i % 2 ? C.stone : C.stone2, [fx + Math.cos(a) * rr, hAt(fx, fz) + .005, fz + Math.sin(a) * rr], [.16, .02, .16], [0, a, 0]); }
-    const { base, glow } = mergeSplit(parts);
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, rr = (.35 + (i % 3) * .15) * TOWN_S; P(parts, box(), i % 2 ? C.stone : C.stone2, [fx + Math.cos(a) * rr, hAt(fx, fz) + .005, fz + Math.sin(a) * rr], [.16 * TOWN_S, .02, .16 * TOWN_S], [0, a, 0]); }
+    const { base, glow } = mergeSplit(parts); haze(base, .18);
     const me = new THREE.Mesh(base, mat); me.castShadow = me.receiveShadow = true; townGrp.add(me);
     if (glow) townGrp.add(new THREE.Mesh(glow, glowM));
     const pk = new THREE.Mesh(new THREE.BoxGeometry(1.4, .8, 1).translate(0, .4, 0), pickMat); pk.userData.act = 'forum';
@@ -781,7 +786,6 @@ function buildWorld() {
     visGrp = new THREE.Group(); const [gx, gz] = at(LAY.gap.x, LAY.gap.y);
     const parts = []; P(parts, box(), C.stone2, [0, .01, 0], [.34, .02, .2]);
     const k = Math.min(3, n);
-    for (let i = 0; i < k; i++) place(parts, BUILD.visitor((i * .37 + .2) % 1), (i - (k - 1) / 2) * .2, 0, -.18 - (i % 2) * .08, 0);
     const me = new THREE.Mesh(merge(parts), mat); me.castShadow = true; visGrp.add(me);
     const pk = new THREE.Mesh(new THREE.BoxGeometry(.7, .5, .5).translate(0, .25, -.1), pickMat); pk.userData.act = 'gate'; visGrp.add(pk); pickables.push(pk);
     visGrp.position.set(gx, 0, gz); scene.add(visGrp);
