@@ -100,7 +100,7 @@ function place(list, from, x, y, z, ry = 0, s = 1) {
   const M = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(s, s, s));
   for (const pt of from) list.push({ geo: pt.geo, color: pt.color, m: M.clone().multiply(pt.m) });
 }
-function merge(parts) {
+function merge(parts, weather) {
   let n = 0;
   // smooth parts keep their (transformed) vertex normals; the rest get crisp face normals
   const gs = parts.map(pt => {
@@ -113,7 +113,11 @@ function merge(parts) {
   gs.forEach((ge, i) => {
     const a = ge.attributes.position.array; pos.set(a, o * 3); nor.set(ge.attributes.normal.array, o * 3);
     c.set(parts[i].color);
-    for (let v = 0; v < a.length / 3; v++) { col[(o + v) * 3] = c.r; col[(o + v) * 3 + 1] = c.g; col[(o + v) * 3 + 2] = c.b; }
+    const j = weather ? 1 + (hash2(i * 1.7, parts.length) - .5) * .2 : 1;
+    for (let v = 0; v < a.length / 3; v++) {
+      let k = j, gr = 0;
+      if (weather) { const y = a[v * 3 + 1]; gr = y < .16 ? (1 - y / .16) * .22 : 0; }
+      col[(o + v) * 3] = (c.r * k) * (1 - gr) + .32 * gr; col[(o + v) * 3 + 1] = (c.g * k) * (1 - gr) + .26 * gr; col[(o + v) * 3 + 2] = (c.b * k) * (1 - gr) + .18 * gr; }
     o += a.length / 3; ge.dispose();
   });
   const out = new THREE.BufferGeometry();
@@ -123,9 +127,9 @@ function merge(parts) {
   return out;
 }
 /** split window-coloured parts out, so they can glow at night */
-function mergeSplit(parts) {
+function mergeSplit(parts, weather = true) {
   const glow = parts.filter(p => p.color === WINDOW), base = parts.filter(p => p.color !== WINDOW);
-  return { base: base.length ? merge(base) : null, glow: glow.length ? merge(glow) : null };
+  return { base: base.length ? merge(base, weather) : null, glow: glow.length ? merge(glow) : null };
 }
 function rng(seed) { let s = (seed * 9301 + 49297) % 233280 || 1; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
 function bed(parts, n, span, seed, fn) {
@@ -147,8 +151,8 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const C = {
   grass: '#8f9a4e', grass2: '#8a964c', grass3: '#939e52', earth: '#cdb58a', path: '#bfa47a', sand: '#c9b48a', mud: '#7a6448',
   soilDry: '#9a7650', soilWet: '#5e4a3a', soilRich: '#3d2a18', soilParched: '#b48a52', parched: '#c4a45e', parched2: '#b9984f',
-  strata: ['#6f5236', '#8a6a46', '#a88b62', '#8d877a'], stone: '#bdb3a0', stone2: '#9c917e', plaster: '#efe4cc', plaster2: '#d9c7a6',
-  terra: '#b4552d', terra2: '#963f1f', wood: '#8a5a32', wood2: '#6b4426', wattle: '#9c7a4e', thatch: '#c8a063', cypress: '#2f4a2a', cypress2: '#3d5c34',
+  strata: ['#6f5236', '#8a6a46', '#a88b62', '#8d877a'], stone: '#bdb3a0', stone2: '#9c917e', plaster: '#e9d8b6', plaster2: '#cdb894',
+  terra: '#b4552d', terra2: '#963f1f', wood: '#7d5a3e', wood2: '#5f4630', wattle: '#9c7a4e', thatch: '#c8a063', cypress: '#2f4a2a', cypress2: '#3d5c34',
   pine: '#4f6b35', trunk: '#5b3d26', water: '#4f8ea6', hill: '#8a9758', hill2: '#a2aa6d', marble: '#f3ecdc',
 };
 
@@ -181,13 +185,21 @@ function roofGable(L, x, y, z, w, d, h, color, ry = 0) { P(L, prism(), color, [x
 /** a Roman tiled roof (tegulae + imbrices) along x: eaves at z = +-d/2, ridge at height h */
 function tiledRoof(L, x, y, z, w, d, h, color = C.terra, color2 = C.terra2) {
   const a = Math.atan2(h, d / 2), len = Math.hypot(h, d / 2) + .05, n = Math.max(4, Math.round(w / .07));
+  const r = rng(Math.round(w * 997 + d * 131 + h * 71)), TILE = [color, '#c0623a', '#a64b28', '#cf7a4c', '#8e4426', '#b8603f', '#9c5236', '#c98a62'];
   for (const sd of [1, -1]) {
-    const nx = 0, ny = Math.cos(a), nz = sd * Math.sin(a), cz = z + sd * d / 4, cy = y + h / 2;
+    const ny = Math.cos(a), nz = sd * Math.sin(a), cz = z + sd * d / 4, cy = y + h / 2;
     P(L, box(), color2, [x, cy, cz], [w + .06, .025, len], [sd * a, 0, 0]);
     for (let i = 0; i < n; i++) {
-      const tx = x - w / 2 + (i + .5) * (w / n);
-      P(L, cyl(5), i % 2 ? color : '#c0623a', [tx, cy + ny * .018, cz + nz * .018], [.018, len, .018], [Math.PI / 2 + sd * a, 0, 0]);
+      const tx = x - w / 2 + (i + .5) * (w / n), k = r();
+      // weathered rows: mixed fired colours, some lichen, a few tiles slipped or missing
+      if (k < .04) continue;
+      const col = TILE[Math.floor(r() * TILE.length)], sag = (r() - .5) * .012;
+      P(L, cyl(5), col, [tx + (r() - .5) * .006, cy + ny * (.018 + sag), cz + nz * (.018 + sag)], [.018, len * (.94 + r() * .06), .018], [Math.PI / 2 + sd * a + (r() - .5) * .04, 0, (r() - .5) * .05]);
     }
+    // lichen and moss in soft patches, mostly low on the roof where water runs
+    for (let m = 0, nm = 2 + Math.floor(r() * 3); m < nm; m++) { const u = (r() - .5) * (w - .08), v = .1 + r() * .35;
+      const py = y + h * (1 - v) + ny * .034, pz = z + sd * (d / 2) * v;
+      P(L, icoS(1), r() < .5 ? '#8f8a58' : '#a39a68', [x + u, py, pz], [.035 + r() * .04, .006, .025 + r() * .02], [sd * a, r() * .3, 0]); }
   }
   P(L, cyl(6), color2, [x, y + h + .012, z], [.03, w + .08, .03], [0, 0, Math.PI / 2]); // ridge cap
   P(L, prism(), C.plaster2, [x - w / 2 + .01, y, z], [.02, h * .96, d * .96]); P(L, prism(), C.plaster2, [x + w / 2 - .01, y, z], [.02, h * .96, d * .96]); // gable ends
@@ -211,12 +223,24 @@ function amphora(L, x, y, z, s, col = C.terra2) {
   P(L, cylS(8), col, [x, y + .17 * s, z], [.018 * s, .05 * s, .018 * s]);
   P(L, coneS(8), col, [x, y + .015 * s, z], [.02 * s, -.04 * s, .02 * s]);
 }
-function walls(L, w, h, d, col = C.plaster) { // plaster walls on a stone plinth, with corner posts
-  P(L, box(), C.stone2, [0, .03, 0], [w + .06, .06, d + .06]);
+function walls(L, w, h, d, col = C.plaster) { // old plaster walls on a rough stone plinth, with patches where the plaster has fallen away
+  const r = rng(Math.round(w * 733 + h * 389 + d * 97)), STONE = [C.stone, C.stone2, '#a89c86', '#8f8574', '#b3a68c'];
+  // rough plinth: one stone at a time
+  for (const sz of [-1, 1]) for (let x0 = -w / 2 - .03; x0 < w / 2 + .03; ) { const sw = .07 + r() * .06, sw2 = Math.min(sw, w / 2 + .03 - x0);
+    P(L, box(), STONE[Math.floor(r() * 5)], [x0 + sw2 / 2, .03 + (r() - .5) * .01, sz * (d / 2 + .015)], [sw2 - .006, .06 + r() * .02, .04 + r() * .01]); x0 += sw2; }
+  for (const sx of [-1, 1]) for (let z0 = -d / 2; z0 < d / 2; ) { const sw = .07 + r() * .06, sw2 = Math.min(sw, d / 2 - z0);
+    P(L, box(), STONE[Math.floor(r() * 5)], [sx * (w / 2 + .015), .03 + (r() - .5) * .01, z0 + sw2 / 2], [.04 + r() * .01, .06 + r() * .02, sw2 - .006]); z0 += sw2; }
   P(L, box(), col, [0, .06 + h / 2, 0], [w, h, d]);
-  P(L, box(), '#d8c8a8', [0, .06 + .04, 0], [w + .01, .08, d + .01]); // dado band
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P(L, box(), C.plaster2, [sx * w / 2, .06 + h / 2, sz * d / 2], [.04, h, .04]);
-  P(L, box(), C.wood, [0, .06 + h - .02, d / 2 + .005], [w + .02, .035, .02]); P(L, box(), C.wood, [0, .06 + h - .02, -d / 2 - .005], [w + .02, .035, .02]);
+  P(L, box(), '#cbb48e', [0, .06 + .04, 0], [w + .01, .08, d + .01]); // grimy lower band
+  // fallen plaster: clusters of bare stone on the long walls
+  for (const sz of [-1, 1]) { const np = 1 + Math.floor(r() * 2);
+    for (let p = 0; p < np; p++) { const px = (r() - .5) * (w - .2), py = .14 + r() * (h - .16);
+      P(L, box(), '#d0b993', [px, py, sz * (d / 2 + .002)], [.16, .1, .004]); // edge of the worn patch
+      for (let k = 0; k < 6; k++) P(L, box(), STONE[Math.floor(r() * 5)], [px + (k % 3 - 1) * .045 + (r() - .5) * .01, py + ((k / 3 | 0) - .5) * .032, sz * (d / 2 + .005)], [.04, .026, .006]); } }
+  // rain streaks under the eaves
+  for (const sz of [-1, 1]) for (let k = 0; k < 2; k++) P(L, box(), '#cdbb98', [(r() - .5) * (w - .1), .06 + h - .08, sz * (d / 2 + .001)], [.03 + r() * .03, .12 + r() * .06, .003]);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P(L, box(), '#8a7660', [sx * w / 2, .06 + h / 2, sz * d / 2], [.04, h, .04], [0, (r() - .5) * .08, (r() - .5) * .03]);
+  P(L, box(), C.wood, [0, .06 + h - .02, d / 2 + .005], [w + .02, .035, .02], [0, 0, (r() - .5) * .02]); P(L, box(), C.wood, [0, .06 + h - .02, -d / 2 - .005], [w + .02, .035, .02], [0, 0, (r() - .5) * .02]);
 }
 
 const BUILD = {
