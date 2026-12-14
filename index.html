@@ -2079,7 +2079,7 @@ const STORY_DATA = {
         thanks: 'Talassio! The bride looked like a sunrise. Thank you, friend.' } },
     3: { title: 'The veteran\'s grain', lines: [
         ['gaius', 'So you are Quintus\'s heir. We shared a tent for eleven years, he and I. {Contubernales|tent-mates}.'],
-        ['gaius', 'He left a sack of {far|emmer wheat} with me, the soldier\'s grain. {Puls|porridge} every morning, rain or sun. It is yours now.'],
+        ['gaius', 'He left a sack of emmer with me, the soldier\'s grain. {Puls|porridge} every morning, rain or sun. It is yours now.'],
         ['aurelia', 'Take some garlic too. Soldiers chewed it on the march, and it keeps harm away from any bed beside it.'],
         ['n', 'The forum builders will now dig you a well. Every tile beside a well stays wet.'],
       ],
@@ -2649,9 +2649,10 @@ i.la{text-decoration:underline dotted;cursor:help}
     host.insertBefore(ribbon, host.firstChild);
 
     let mode = null; // 'scene' | 'temple' | 'chronicle' | 'reread'
+    const NOGLOSS = new Set(['far']); // Latin words that are also everyday English words
     let sceneBusy = false; // a scene is showing on the shared RUX scroll
     // Teach the shared glossary every {latin|meaning} word in the story, so plain scroll text gets underlined too.
-    if (typeof GLOSSARY !== 'undefined') JSON.stringify(D).replace(/\{([^|}]+)\|([^}]+)\}/g, (_, w, g) => { const k = w.toLowerCase(); if (!GLOSSARY[k]) GLOSSARY[k] = g; return ''; });
+    if (typeof GLOSSARY !== 'undefined') JSON.stringify(D).replace(/\{([^|}]+)\|([^}]+)\}/g, (_, w, g) => { const k = w.toLowerCase(); if (!GLOSSARY[k] && !NOGLOSS.has(k)) GLOSSARY[k] = g; return ''; });
     const game = () => window.venafrum && window.venafrum.state;
     const commit = () => { if (window.venafrum) window.venafrum.act('story'); }; // main act() saves and redraws
 
