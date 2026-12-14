@@ -458,6 +458,20 @@ body{background:var(--cracks) 0 0/420px 420px,var(--mottle) 0 0/480px 480px,var(
 .yard:not(.scenic){background-image:var(--grain),linear-gradient(#e4d3ab,#cdb689);border-radius:var(--worn)}
 h2,.sec h4{text-shadow:0 1px 0 rgba(255,255,255,.6)}
 footer button{color:#7a6548}
+/* ===================== ROMAN UX: v0.4 weather ===================== */
+.wsign{position:relative;font-size:16px;line-height:1;min-height:28px;min-width:28px;padding:0 2px;vertical-align:middle;filter:drop-shadow(0 1px 0 rgba(255,255,255,.6))}
+.wsign::after{content:"";position:absolute;inset:-8px -6px}
+.forecast .watches{list-style:none;margin:6px 0 8px;padding:0}
+.forecast .watches li{display:grid;grid-template-columns:34px 1fr;gap:8px;align-items:start;padding:7px 4px;border-top:1px dotted rgba(110,80,40,.35)}
+.forecast .watches li.now{background:rgba(255,250,230,.55);border-radius:6px}
+.forecast .wic{font-size:24px;line-height:1.1;text-align:center}
+.forecast .wmid b{font-family:var(--font-carved);letter-spacing:.05em}
+.forecast .wmid i{color:var(--ink-l)}
+.forecast .wmid small{display:block;font-size:12px;color:var(--ink-l)}
+.forecast .omen{display:block;font-style:italic;font-size:14px;margin-top:2px}
+@media(max-width:820px){#top .brand .tclock .rname{display:none}}
+.tablet.augur::after{content:"AVG";background:radial-gradient(circle at 38% 34%,#6f93c4 0 10%,#2f4f7a 38%,#1c3050 78%);color:#d8e6ff;font-size:11px;letter-spacing:.05em}
+.tablet.augur::before{background:linear-gradient(90deg,#1c3050,#3d6698,#1c3050)}
 </style>
 </head>
 <body>
@@ -1371,6 +1385,11 @@ const GLOSSARY = {
   villa: 'a country estate with farmland',
   colonia: 'a town settled by Roman citizens, often veterans',
   augur: 'a priest who reads the will of the gods in birds',
+  serenum: 'a clear, calm sky',
+  imber: 'rain, a downpour',
+  aestus: 'heat, the blaze of summer',
+  vigilia: 'a watch: the Romans split the night (and here the day) into watches',
+  vigiliae: 'watches: the Romans split the night (and here the day) into watches',
   lar: 'a household god',
   dominus: 'master of the household',
   domina: 'mistress of the household',
@@ -1486,6 +1505,40 @@ const RUX = (typeof document === 'undefined') ? null : (function RomanUX() {
       <div class="row"><button class="btn" data-rux="ok">${escH(sc.button || 'Continue')}</button></div></div>`);
   }
   // Level-up proclamation. Accepts the engine's level-up message and lays it out as a notice.
+  // ---- v0.4 weather: sign in the top bar and the augur's forecast scroll ----
+  // Omen lines come from the story (STORY.omenHTML, stable per watch); these are fallbacks.
+  const OMENS = {
+    clear: ['Swallows wheel high above the Volturnus: a clear sky.', 'The crows sit quiet on the roof. Fair weather.', 'Bees go far afield this morning. The sky stays kind.'],
+    rain: ['Swallows fly low over the water: rain is coming.', 'The frogs are loud in the reeds. Jupiter will send rain.', 'Ravens call from the left. Expect a soaking.'],
+    heat: ['An eagle circles in the white sky: heat is coming.', 'The cicadas begin before dawn. The ground will bake.', 'The dogs dig for cool earth. Heat by midday.'],
+  };
+  function omenFor(kind, from) {
+    try { if (typeof STORY !== 'undefined' && STORY.omenHTML) { const h = STORY.omenHTML(kind, from); if (h) return h; } } catch (e) {}
+    const L = OMENS[kind] || [''];
+    return escH(L[Math.floor(from / 216e5) % L.length]);
+  }
+  function fc() { try { return window.venafrum && window.venafrum.forecast ? window.venafrum.forecast() : []; } catch (e) { return []; } }
+  function kindOf(k) { const K = (typeof CONFIG !== 'undefined' && CONFIG.weather && CONFIG.weather.kinds) || {}; return K[k] || { icon: '❔', name: k, latin: '' }; }
+  function weatherHTML() {
+    const f = fc(); if (!f.length) return '';
+    const k = kindOf(f[0].kind);
+    return ` <button class="wsign" data-rux="weather" title="${escH(k.name)}. Tap for the augur's forecast" aria-label="Weather: ${escH(k.name)}. Open the augur's forecast">${k.icon}</button>`;
+  }
+  function forecastScroll() {
+    const f = fc(); if (!f.length) return;
+    const hm = t => new Date(t).toLocaleTimeString([], { hour: 'numeric' });
+    const rows = f.map((w, i) => {
+      const k = kindOf(w.kind);
+      const when = i === 0 ? `Now, until ${hm(w.to)}` : `${hm(w.from)} to ${hm(w.to)}`;
+      return `<li class="${i === 0 ? 'now' : ''}"><span class="wic">${k.icon}</span><span class="wmid"><b>${escH(k.name)}</b> <i>${escH(k.latin || '')}</i><small>${when}</small><span class="omen">${omenFor(w.kind, w.from)}</span></span></li>`;
+    }).join('');
+    return push(`<div class="scrollBox papyrus papyrus-rolled forecast" role="dialog" aria-modal="true">
+      <h3>The augur's forecast</h3>
+      <div class="who"><span class="av">${(typeof ART !== 'undefined' && ART.augur) || '🐦'}</span><div><b>Tertius</b><small>augur of Venafrum</small></div></div>
+      <ul class="watches">${rows}</ul>
+      <p class="muted" style="font-size:13px">Rain wets every tile. Heat parches plain ground, but the river, wells and water jars keep tiles wet. Weather changes every six hours, one vigilia.</p>
+      <div class="row"><button class="btn" data-rux="ok">Gratias!</button></div></div>`);
+  }
   function proclaim(text) {
     const m = /^Renown (\d+)!\s*/.exec(text);
     const lvl = m ? +m[1] : null, rest = m ? text.slice(m[0].length) : text;
@@ -1503,6 +1556,7 @@ const RUX = (typeof document === 'undefined') ? null : (function RomanUX() {
     if (lat) { e.stopPropagation(); e.preventDefault(); showGloss(lat); return; }
     hideGloss();
     const r = e.target.closest('[data-rux]');
+    if (r && r.dataset.rux === 'weather') { e.stopPropagation(); forecastScroll(); return; }
     if (r && r.dataset.rux === 'date') { e.stopPropagation(); state.plainUntil = Date.now() < state.plainUntil ? 0 : Date.now() + 5000; if (window.venafrum) window.venafrum.render(); return; }
     if (r && r.dataset.rux === 'ok' && layer && layer._done) { e.stopPropagation(); layer._done(); return; }
   }, true);
@@ -1517,7 +1571,7 @@ const RUX = (typeof document === 'undefined') ? null : (function RomanUX() {
   function start() { glossNode(document.body); mo.observe(document.body, { childList: true, subtree: true }); }
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 
-  return { state, dateHTML, scroll, proclaim, showGloss, glossNode, toRoman, romanDate };
+  return { state, dateHTML, weatherHTML, forecast: forecastScroll, scroll, proclaim, showGloss, glossNode, toRoman, romanDate };
 })();
 if (typeof window !== 'undefined') window.RUX = RUX;
 /* ===================== end ROMAN UX helpers ===================== */
@@ -1557,7 +1611,7 @@ if (typeof document !== 'undefined') (function UI() {
         <button class="btn alt place ${S.tutorial === 6 ? 'hint' : ''}" data-act="store" title="Horreum">${ART.store}<span>Horreum</span></button>
         <button class="btn ghost place" data-act="shrine" title="Lararium">${ART.lararium}<span>Lararium</span></button>
       </nav>
-      <div class="brand"><h1><span class="lat" data-w="venafrum" role="button" tabindex="0">VENAFRVM</span></h1><span class="tier"><span class="tclock"><span class="rname">${TIER_NAME[tier(S)]}</span> · ${clock}${MULT > 1 ? ' · ' + MULT + 'x' : ''} </span>${RUX.dateHTML(S.now)}${fav}</span></div>
+      <div class="brand"><h1><span class="lat" data-w="venafrum" role="button" tabindex="0">VENAFRVM</span></h1><span class="tier"><span class="tclock"><span class="rname">${TIER_NAME[tier(S)]} · </span>${clock}${MULT > 1 ? ' · ' + MULT + 'x' : ''} </span>${RUX.dateHTML(S.now)}${RUX.weatherHTML()}${fav}</span></div>
       <div class="ledger">
         <div class="stat" title="Bronze"><small>Bronze</small><b>${coin(S.coins)}</b></div>
         <div class="stat" title="Renown ${toRoman(lv)}"><small>Renown ${toRoman(lv)}</small><b><span class="ico rn">${toRoman(lv)}</span>${S.renown}${sp.hi ? '<span class="of">/' + sp.hi + '</span>' : ''}</b><div class="meter"><i style="width:${pct}%"></i></div></div>
@@ -1661,7 +1715,7 @@ if (typeof document !== 'undefined') (function UI() {
       let all = true;
       const lines = o.lines.map(l => { const have = S.inv[l.id] || 0, okk = have >= l.qty; if (!okk) all = false; return `<li class="${okk ? 'ok' : 'no'}"><span>${art(l.id)} ${esc(ITEMS[l.id].name)}</span><span>${Math.min(have, l.qty)}/${l.qty}</span></li>`; }).join('');
       const ex = Object.entries(o.extras || {}).map(([id, n]) => `${art(id)}${n > 1 ? '×' + n : ''}`).join(' ');
-      return `<div class="tablet${o.story ? ' story sealed' : ''}"><div class="wax">
+      return `<div class="tablet${o.story ? ' story sealed' : ''}${o.augur ? ' story augur' : ''}"><div class="wax">
         <div class="who"><span class="av">${ART[o.visitor]}</span><div><b>${esc(o.name || V.name)}</b><small>${esc(o.title || V.title)}</small></div></div>
         <div class="say">“${esc(o.say)}”</div>
         <ul>${lines}</ul>
@@ -1714,6 +1768,7 @@ if (typeof document !== 'undefined') (function UI() {
     const wet = wetSource(S, x, y, S.now), sh = shadeSource(S, x, y);
     const chips = [sh ? `${LIGHT_IC.shade} Shade` : `${LIGHT_IC.sun} Sun`, wet ? `${WATER_IC.thirsty} Wet` : parched(x) ? `${WATER_IC.dry} Dry hillside` : '🟫 Plain ground'];
     if (t.rich || t.richActive) chips.push('🟫 Rich soil');
+    if (weatherOn(S)) { const wk = weatherAt(S, S.now), K = CONFIG.weather.kinds[wk]; if (wk === 'rain') chips.push(`${K.icon} Rain: wet`); else if (wk === 'heat') chips.push(`${K.icon} Heat: ${wet ? 'still wet' : 'parched'}`); }
     const nb = neighbors(S, x, y);
     const bees = nb.filter(n => n.t.crop && CROPS[n.t.crop].flowering).length;
     if (bees) chips.push(`${ART.bee} Bees ×${bees}`);
