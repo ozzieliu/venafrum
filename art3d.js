@@ -1092,13 +1092,93 @@ function buildWorld() {
     ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hits = ray.intersectObjects(pickables, false);
-    if (hits.length) { const u = hits[0].object.userData; return u.act ? scenIndex(u.act) : u.cell; }
+    if (hits.length) { const u = hits[0].object.userData; if (u.dog) { if (ev.type === 'click') dog.tap(); return null; } return u.act ? scenIndex(u.act) : u.cell; }
     if (ray.ray.intersectPlane(groundPlane, hit)) { const x = Math.round(hit.x + ox), y = Math.round(hit.z + oz); if (x >= 0 && x < W && y >= 0 && y < H) return y * W + x; }
     return null;
   }
   const clickable = i => { const el = i != null && field.children[i]; return el && (el.matches('[data-act]') ? el : el.querySelector('[data-act]')); };
   renderer.domElement.addEventListener('click', ev => { const el = clickable(targetAt(ev)); if (el) el.click(); });
   renderer.domElement.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse') renderer.domElement.style.cursor = clickable(targetAt(ev)) ? 'pointer' : 'default'; });
+
+  /* ----- Ferox, the farm dog: charm only, no rules ----- */
+  const dog = (() => {
+    const FUR = '#b07a44', BACK = '#8a5a32', CREAM = '#efe2c8', DARK = '#2b2116';
+    const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+    const mk = (parts) => { const m = new THREE.Mesh(merge(parts), mat); m.castShadow = true; return m; };
+    let L = [];
+    P(L, sph(10, 7), FUR, [0, 0, 0], [.055, .05, .1]);           // body
+    P(L, sph(8, 6), BACK, [0, .022, -.01], [.045, .03, .085]);   // darker saddle
+    P(L, sph(8, 6), CREAM, [0, -.012, .06], [.04, .04, .045]);   // chest
+    body.add(mk(L));
+    const head = new THREE.Group(); head.position.set(0, .045, .095); body.add(head);
+    L = [];
+    P(L, sph(9, 7), FUR, [0, .015, 0], [.04, .038, .042]);
+    P(L, sph(8, 6), CREAM, [0, 0, .04], [.022, .02, .032]);      // muzzle
+    P(L, sph(6, 5), DARK, [0, .008, .07], .009);                  // nose
+    P(L, coneS(8), BACK, [-.025, .055, -.005], [.014, .035, .012], [0, 0, .25]);  // ears
+    P(L, coneS(8), BACK, [.025, .055, -.005], [.014, .035, .012], [0, 0, -.25]);
+    P(L, sph(6, 5), DARK, [-.016, .025, .035], .006); P(L, sph(6, 5), DARK, [.016, .025, .035], .006); // eyes
+    head.add(mk(L));
+    const legs = [];
+    for (const [lx, lz] of [[-.03, .06], [.03, .06], [-.03, -.06], [.03, -.06]]) {
+      const g = new THREE.Group(); g.position.set(lx, -.02, lz); body.add(g);
+      L = []; P(L, cylS(8), lz > 0 ? CREAM : FUR, [0, -.04, 0], [.013, .08, .013]); P(L, sph(6, 5), CREAM, [0, -.08, .006], [.015, .01, .02]);
+      g.add(mk(L)); legs.push(g);
+    }
+    const tail = new THREE.Group(); tail.position.set(0, .03, -.095); body.add(tail);
+    L = []; P(L, coneS(8), FUR, [0, .035, -.01], [.012, .08, .012], [-.5, 0, 0]); tail.add(mk(L));
+    const pick = new THREE.Mesh(new THREE.BoxGeometry(.24, .2, .3).translate(0, .02, 0), pickMat); pick.userData.dog = true; body.add(pick);
+    root.scale.setScalar(1.15);
+    scene.add(root);
+
+    // waypoints in grid coords; edges keep the dog off the buildings
+    const N = { porch: [1.15, .16], yard: [2.05, -.18], gap: [2.0, .3], path: [2.85, -.72], bridge: [3.35, -1.0], north: [2.05, -1.2], west: [.35, -.05], nap: [.05, .8] };
+    const E = { porch: ['yard', 'west'], yard: ['porch', 'gap', 'path', 'north'], gap: ['yard'], path: ['yard', 'bridge', 'north'], bridge: ['path'], north: ['yard', 'path'], west: ['porch', 'nap'], nap: ['west'] };
+    const wp = k => { const [x, z] = at(N[k][0], N[k][1]); return new THREE.Vector3(x, hAt(x, z), z); };
+    function route(a, b) { const prev = { [a]: null }, q = [a]; while (q.length) { const k = q.shift(); if (k === b) break; for (const n of E[k]) if (!(n in prev)) { prev[n] = k; q.push(n); } }
+      const out = []; for (let k = b; k && k !== a; k = prev[k]) out.unshift(k); return out; }
+    const st = { node: 'porch', path: [], pose: 'stand', wait: 2, goal: null, visitor: 0, wag: 0, sitFor: 0, lastVis: 0 };
+    const p0 = wp('porch'); root.position.copy(p0);
+    let poseK = 0, phase = 0;
+    function goal(h) {
+      if (h >= 21 || h < 6) return ['porch', 'sleep'];
+      if (st.visitor > 0) return ['gap', 'sit'];
+      if (h >= 11.5 && h < 14.5) return ['nap', 'lie'];
+      return null;
+    }
+    function step(dt, t, h, visitors) {
+      if (visitors > st.lastVis) st.visitor = 25; st.lastVis = visitors; if (st.visitor > 0) st.visitor -= dt;
+      const g = goal(h);
+      if (!st.path.length) {
+        if (g && st.node !== g[0]) st.path = route(st.node, g[0]);
+        else if (g) st.pose = st.sitFor > 0 ? 'sit' : g[1];
+        else if ((st.wait -= dt) <= 0) { const ns = E[st.node]; st.path = [ns[Math.floor(Math.random() * ns.length)]]; st.wait = 3 + Math.random() * 6; }
+        else st.pose = st.sitFor > 0 || st.wait > 4 ? 'sit' : 'stand';
+      }
+      if (st.path.length) {
+        const tgt = wp(st.path[0]), d = tgt.clone().sub(root.position); d.y = 0; const dist = d.length();
+        st.pose = 'walk';
+        if (dist < .03 || reduceMotion) { root.position.copy(tgt); st.node = st.path.shift(); }
+        else {
+          const sp = Math.min(dist, .5 * dt); d.normalize(); root.position.addScaledVector(d, sp); root.position.y = hAt(root.position.x, root.position.z);
+          const ang = Math.atan2(d.x, d.z); let da = ang - root.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); root.rotation.y += da * Math.min(1, dt * 8);
+        }
+      }
+      if (st.sitFor > 0) st.sitFor -= dt; if (st.wag > 0) st.wag -= dt;
+      // poses
+      const walk = st.pose === 'walk', sit = st.pose === 'sit', lie = st.pose === 'lie' || st.pose === 'sleep';
+      phase += dt * (walk ? 14 : 0);
+      legs.forEach((g, i) => { const front = i < 2, sw = walk ? Math.sin(phase + (i === 0 || i === 3 ? 0 : Math.PI)) * .6 : 0;
+        g.rotation.x = lie ? (front ? -1.4 : 1.4) : sit && !front ? -1.2 : sw; });
+      body.rotation.x = sit ? -.45 : 0; body.position.y = .1 + (lie ? -.06 : sit ? -.025 : 0) + (walk ? Math.abs(Math.sin(phase)) * .008 : 0);
+      head.rotation.x = st.pose === 'sleep' ? .5 : sit ? .45 : walk ? .05 * Math.sin(phase * .5) : Math.sin(t * .7) * .08;
+      head.rotation.y = !walk && !lie ? Math.sin(t * .4) * .4 : 0;
+      tail.rotation.y = st.wag > 0 ? Math.sin(t * 22) * .7 : st.pose === 'sleep' ? 0 : Math.sin(t * 3) * .15;
+      tail.rotation.x = st.wag > 0 ? -.3 : lie ? .6 : 0;
+    }
+    return { step, pick, get st() { return st; }, tap() { st.wag = 2.5; st.sitFor = 2.5; st.path = []; st.pose = 'sit'; } };
+  })();
+  pickables.push(dog.pick);
 
   /* ----- loop ----- */
   let dirty = true, raf = 0, last = performance.now(), running = false, lightTimer = 0;
@@ -1120,6 +1200,7 @@ function buildWorld() {
       if (c && c.glow) { c.glow.material.opacity = .12 + Math.sin(t * 3 + c.phase) * .07; dirty = true; }
       if (c && c.hint) { c.hint.material.opacity = .5 + Math.sin(t * 5) * .5; dirty = true; }
     }
+    { const now2 = new Date(), hh = pinnedHour ?? now2.getHours() + now2.getMinutes() / 60; dog.step(dt, t, hh, Math.max(0, visCount)); dirty = true; }
     stepCamera(dt);
     if (fx.length) { stepFx(dt); dirty = true; }
     if (dirty) { renderer.render(scene, camera); dirty = false; }
@@ -1136,6 +1217,7 @@ function buildWorld() {
     render() { sync(); renderer.render(scene, camera); },
     snapCamera() { cam.snap = true; fit(true); renderer.render(scene, camera); },
     get cells() { return cells; },
+    get dog() { return dog; },
   };
 }
 
