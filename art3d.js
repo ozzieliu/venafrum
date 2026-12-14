@@ -516,9 +516,12 @@ function buildWorld() {
   }
 
   /* ----- shared shader patch: mist (morning valley mist + land you don't own) ----- */
+  const shadeCells = new Uint8Array(W * H); // 1 = tile is shaded (by the grove or a tree)
+  const SW = W * 2, SH = H * 2, shadeData = new Uint8Array(SW * SH * 4);
+  const shadeTex = new THREE.DataTexture(shadeData, SW, SH, THREE.RGBAFormat); shadeTex.magFilter = shadeTex.minFilter = THREE.LinearFilter; shadeTex.needsUpdate = true;
   const lockData = new Uint8Array(W * H * 4), lockCur = new Float32Array(W * H), lockGoal = new Float32Array(W * H);
   const lockTex = new THREE.DataTexture(lockData, W, H, THREE.RGBAFormat); lockTex.magFilter = lockTex.minFilter = THREE.NearestFilter; lockTex.needsUpdate = true;
-  const U = { uTime: { value: 0 }, uMist: { value: 0 }, uMistColor: { value: new THREE.Color('#e8ece8') }, uLock: { value: lockTex },
+  const U = { uTime: { value: 0 }, uMist: { value: 0 }, uMistColor: { value: new THREE.Color('#e8ece8') }, uLock: { value: lockTex }, uShade: { value: shadeTex },
     uGridMin: { value: new THREE.Vector2(-ox - .5, -oz - .5) }, uGridSize: { value: new THREE.Vector2(W, H) } };
   const NOISE = `
     float m3h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -532,7 +535,7 @@ function buildWorld() {
         m3w = instanceMatrix * m3w;
       #endif
       vM3W = (modelMatrix * m3w).xyz;`);
-    sh.fragmentShader = `varying vec3 vM3W; uniform float uTime, uMist; uniform vec3 uMistColor; uniform sampler2D uLock; uniform vec2 uGridMin, uGridSize;\n${NOISE}\n` +
+    sh.fragmentShader = `varying vec3 vM3W; uniform float uTime, uMist; uniform vec3 uMistColor; uniform sampler2D uLock, uShade; uniform vec2 uGridMin, uGridSize;\n${NOISE}\n` +
       sh.fragmentShader.replace('#include <fog_fragment>', `#include <fog_fragment>
       {
         vec2 wp = vM3W.xz;
@@ -543,6 +546,13 @@ function buildWorld() {
         float n2 = m3n(wp * .55 + vec2(uTime * .03, -uTime * .02));
         float m = lock * (1.0 - smoothstep(.05, 1.0, vM3W.y)) * (.45 + .4 * n);
         float g = uMist * (1.0 - smoothstep(-.15, .6, vM3W.y)) * smoothstep(.25, .75, n2) * .85;
+        // shade from the cypress wood: shaded tiles, and the wood floor west of them, sit under a soft dappled shadow
+        vec2 sp = (wp - uGridMin + (vec2(m3n(wp * 2.3 + 3.0), m3n(wp * 2.3 - 5.0)) - .5) * .3) / uGridSize;
+        float shd = texture2D(uShade, sp).r * step(0.0, sp.x) * step(sp.x, 1.0) * step(0.0, sp.y) * step(sp.y, 1.0);
+        shd = smoothstep(.1, .5, shd);
+        float dap = smoothstep(.3, .7, m3n(wp * 5.5 + vec2(uTime * .04, 0.0)) * .6 + m3n(wp * 11.0) * .4);
+        float fall = 1.0 - smoothstep(.55, 1.5, vM3W.y);
+        gl_FragColor.rgb *= mix(vec3(1.0), vec3(.42, .48, .58) + .14 * dap, shd * fall);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, uMistColor, clamp(max(m, g), 0.0, .85));
       }`);
   }
@@ -811,6 +821,7 @@ function buildWorld() {
       const pb = el.querySelector('.pbar'), tk = el.querySelector('.tick');
       d.lab = (pb ? pb.outerHTML : '') + (tk ? `<span>${tk.textContent}</span>` : '');
     }
+    shadeCells[d.i] = d.shade ? 1 : 0;
     d.sig = [kind, d.parched, d.wet, d.shade, d.rich, d.mosaic, d.well, d.crop, d.stage, d.old, d.sel, d.hint].join('|');
     return d;
   }
@@ -829,7 +840,6 @@ function buildWorld() {
         if (!d.mosaic) add(furrowGeo, furrowMat(soil), { cast: false });
         if (d.rich) add(richGeo, richMat, { cast: false });
         if (d.wet) add(quad, wetMat, { y: BED + .02, cast: false }).renderOrder = 2;
-        if (d.shade) add(quad, shadeMat, { y: BED + .025, cast: false }).renderOrder = 3;
         if (d.well) add(model('b:well', BUILD.well), mat, { y: BED });
         if (d.crop) {
           const piv = new THREE.Group(); piv.position.y = BED; grp.add(piv);
@@ -901,7 +911,23 @@ function buildWorld() {
     for (const [id, q] of Object.entries(inv)) { const it = V.ITEMS[id];
       if (it && (it.kind === 'wildlife' || it.kind === 'omen') && q > (lastInv[id] || 0) && synced) critter(id, lastHarvest); }
     lastInv = Object.assign({}, inv); synced = true;
-    stepLock(1); reframe(); placeLabels(); dirty = true;
+    buildShade(); stepLock(1); reframe(); placeLabels(); dirty = true;
+  }
+  let shadeKey = '';
+  function buildShade() {
+    const key = shadeCells.join(''); if (key === shadeKey) return; shadeKey = key;
+    shadeData.fill(0);
+    const mark = (sx, sy) => { if (sx < 0 || sy < 0 || sx >= SW || sy >= SH) return; const k = (sy * SW + sx) * 4; shadeData[k] = shadeData[k + 1] = shadeData[k + 2] = 255; shadeData[k + 3] = 255; };
+    const S = V.state, src = (x, y) => { try { return groveAt(x, y) || isTree(tileAt(S, x, y)); } catch (e) { return false; } };
+    for (let i = 0; i < W * H; i++) { if (!shadeCells[i]) continue;
+      const x = i % W, y = (i / W) | 0;
+      mark(2 * x, 2 * y); mark(2 * x + 1, 2 * y); mark(2 * x, 2 * y + 1); mark(2 * x + 1, 2 * y + 1);
+      for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0]]) { if (!src(x + dx, y + dy)) continue; // the near half of the source
+        const bx = 2 * (x + dx), by = 2 * (y + dy);
+        if (dy) { mark(bx, by); mark(bx + 1, by); } else if (dx < 0) { mark(bx + 1, by); mark(bx + 1, by + 1); mark(bx, by); mark(bx, by + 1); } else { mark(bx, by); mark(bx, by + 1); }
+      }
+    }
+    shadeTex.needsUpdate = true; dirty = true;
   }
   function stepLock(dt) { // ease mist in and out: a plot that becomes yours clears over about 1.5 s
     let changed = false;
