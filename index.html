@@ -472,6 +472,41 @@ footer button{color:#7a6548}
 @media(max-width:820px){#top .brand .tclock .rname{display:none}}
 .tablet.augur::after{content:"AVG";background:radial-gradient(circle at 38% 34%,#6f93c4 0 10%,#2f4f7a 38%,#1c3050 78%);color:#d8e6ff;font-size:11px;letter-spacing:.05em}
 .tablet.augur::before{background:linear-gradient(90deg,#1c3050,#3d6698,#1c3050)}
+/* ===================== ROMAN UX: title screen =====================
+   The farmer painting (title-farmer.jpg, relative path) with a menu on
+   the left. Desktop keeps the painted title; narrow screens crop to the
+   farmer and use the carved HTML title instead. */
+#titleScreen{position:fixed;inset:0;z-index:60;overflow:hidden;background:#2a1c10;animation:tfade .5s ease-out both}
+#titleScreen.out{animation:tout .45s ease-in both;pointer-events:none}
+@keyframes tfade{from{opacity:0}}
+@keyframes tout{to{opacity:0;transform:scale(1.02)}}
+#titleScreen .tbg{position:absolute;inset:0;background:url("title-farmer.jpg") 50% 50%/cover no-repeat;animation:tdrift 40s ease-in-out infinite alternate}
+@keyframes tdrift{to{transform:scale(1.04) translateX(-1%)}}
+@media(prefers-reduced-motion:reduce){#titleScreen .tbg{animation:none}}
+#titleScreen .tshade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(28,17,8,.78) 0,rgba(28,17,8,.55) 26%,rgba(28,17,8,0) 52%),linear-gradient(0deg,rgba(28,17,8,.45),transparent 30%)}
+#titleScreen .tpanel{position:absolute;left:5vw;top:34vh;bottom:5vh;width:clamp(240px,22vw,360px);display:flex;flex-direction:column;gap:14px}
+#titleScreen .tname{display:none;color:#f3dfae;text-align:center}
+#titleScreen .tname h1{margin:0;font:800 clamp(30px,9vw,46px)/1 var(--font-carved);letter-spacing:.14em;color:#f0cf7c;text-shadow:0 2px 0 #6b4a1c,0 4px 14px rgba(0,0,0,.6)}
+#titleScreen .tname span{font:600 13px var(--font-carved);letter-spacing:.2em;text-transform:uppercase;opacity:.9}
+#titleScreen .tmenu{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:var(--worn);
+  background:var(--grain) 0 0/160px 160px,linear-gradient(rgba(60,38,18,.55),rgba(40,25,12,.65));box-shadow:0 0 0 1px rgba(240,205,130,.35),inset 0 0 18px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.4);backdrop-filter:blur(2px)}
+#titleScreen .tbtn{width:100%;min-height:50px;font:700 17px var(--font-carved);letter-spacing:.08em}
+#titleScreen .tbtn.ghost{background-color:#efe3c8;color:var(--ink)}
+#titleScreen .tset{display:flex;flex-direction:column;gap:10px;color:#f3dfae}
+#titleScreen .tset b{font:700 16px var(--font-carved);letter-spacing:.08em;text-align:center}
+#titleScreen .tset span{font-size:14px;text-align:center}
+#titleScreen .tfoot{margin-top:auto;color:#e9d6a8;font-style:italic;opacity:.8;text-shadow:0 1px 2px #000}
+body.titled #toasts{visibility:hidden}
+@media(max-height:520px) and (min-aspect-ratio:5/4){#titleScreen .tpanel{top:24vh;bottom:3vh}#titleScreen .tmenu{gap:6px;padding:10px}#titleScreen .tbtn{min-height:44px;font-size:15px}#titleScreen .tfoot{display:none}}
+/* narrow or portrait: crop to the farmer, carved title on top, menu at the bottom */
+@media(max-aspect-ratio:5/4){
+  #titleScreen .tbg{background-position:82% 50%}
+  #titleScreen .tshade{background:linear-gradient(0deg,rgba(28,17,8,.85) 0,rgba(28,17,8,.55) 34%,rgba(28,17,8,0) 58%),linear-gradient(180deg,rgba(28,17,8,.7) 0,rgba(28,17,8,0) 24%)}
+  #titleScreen .tpanel{left:50%;transform:translateX(-50%);top:4vh;bottom:3vh;width:min(340px,88vw)}
+  #titleScreen .tname{display:block}
+  #titleScreen .tmenu{margin-top:auto}
+  #titleScreen .tfoot{margin-top:0;text-align:center}
+}
 </style>
 </head>
 <body>
@@ -1549,6 +1584,48 @@ const RUX = (typeof document === 'undefined') ? null : (function RomanUX() {
       ${items.length ? `<ul>${items.map(i => `<li>${escH(i)}</li>`).join('')}</ul>` : ''}
       <button class="btn" data-rux="ok">Vale!</button></div>`);
   }
+
+  /* ---- title screen (welcome scene): painting with a menu on the left ---- */
+  function titleScreen() {
+    let skip = false; try { skip = sessionStorage.getItem('venafrum.skipTitle') === '1'; sessionStorage.removeItem('venafrum.skipTitle'); } catch (e) {}
+    if (skip) return;
+    let hasSave = false; try { hasSave = !!localStorage.getItem('venafrum.save'); } catch (e) {}
+    const el = document.createElement('div');
+    el.id = 'titleScreen'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Venafrum');
+    const gfxBtn = () => [...document.querySelectorAll('footer button')].find(b => /graphics$/i.test(b.textContent));
+    const menu = () => `
+      ${hasSave ? '<button class="btn tbtn" data-title="play">Continue</button>' : '<button class="btn tbtn" data-title="play">Begin</button>'}
+      ${hasSave ? '<button class="btn ghost tbtn" data-title="new">New farm</button>' : ''}
+      <button class="btn ghost tbtn" data-title="help">How to farm</button>
+      <button class="btn ghost tbtn" data-title="settings">Settings</button>`;
+    const settings = () => { const g = gfxBtn(); return `
+      <div class="tset"><b>Settings</b>
+      ${g ? `<button class="btn ghost tbtn" data-title="gfx">${/simple/i.test(g.textContent) ? 'Graphics: 3D' : 'Graphics: Simple'}</button>` : ''}
+      <button class="btn ghost tbtn" data-title="back">Back</button></div>`; };
+    const confirmNew = () => `<div class="tset"><b>Start a new farm?</b><span>Your current farm, coins and story will be lost.</span>
+      <button class="btn tbtn" data-title="newyes">Yes, start over</button><button class="btn ghost tbtn" data-title="back">Keep my farm</button></div>`;
+    el.innerHTML = `<div class="tbg" aria-hidden="true"></div><div class="tshade" aria-hidden="true"></div>
+      <div class="tpanel"><div class="tname"><h1>VENAFRVM</h1><span>a Roman farming sim</span></div><nav class="tmenu">${menu()}</nav>
+      <small class="tfoot">Venafrum, in the age of Augustus</small></div>`;
+    document.body.appendChild(el);
+    document.body.classList.add('titled');
+    const nav = el.querySelector('.tmenu');
+    const close = () => { el.classList.add('out'); document.body.classList.remove('titled'); setTimeout(() => el.remove(), 450); };
+    el.addEventListener('click', e => {
+      const b = e.target.closest('[data-title]'); if (!b) return;
+      e.stopPropagation();
+      const a = b.dataset.title, V = window.venafrum;
+      if (a === 'play') close();
+      else if (a === 'help') { close(); if (V) V.act('help', {}); }
+      else if (a === 'settings') nav.innerHTML = settings();
+      else if (a === 'gfx') { const g = gfxBtn(); if (g) g.click(); nav.innerHTML = settings(); }
+      else if (a === 'back') nav.innerHTML = menu();
+      else if (a === 'new') nav.innerHTML = confirmNew();
+      else if (a === 'newyes') { if (V) V.act('dbg-reset', {}); try { sessionStorage.setItem('venafrum.skipTitle', '1'); } catch (e) {} location.reload(); }
+    }, true);
+    setTimeout(() => { const f = el.querySelector('.tbtn'); if (f) f.focus(); }, 60);
+  }
+  if (document.body) titleScreen(); else document.addEventListener('DOMContentLoaded', titleScreen);
 
   /* ---- events ---- */
   document.addEventListener('click', e => {
