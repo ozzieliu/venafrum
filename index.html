@@ -365,7 +365,7 @@ main>section:last-child h2{font-size:13px;margin:0 0 6px}
 .tablet .wax{min-height:0}
 footer{flex:none;padding:0 0 4px;font-size:12px;line-height:1}
 footer button{min-height:30px;position:relative}
-footer button::after{content:"";position:absolute;inset:-7px -2px}  /* 44px touch area without a taller footer */
+footer button::after{content:"";position:absolute;inset:-14px -2px 0}  /* 44px touch area, grown upward only so the page never overflows */
 
 /* medium widths: icon-only places and a smaller brand keep one row */
 @media(max-width:1180px){
@@ -1710,7 +1710,7 @@ if (typeof document !== 'undefined') (function UI() {
   function renderBanner() {
     const step = S.tutorial;
     if (step >= TUT.length) { $('#banner').innerHTML = ''; return; }
-    $('#banner').innerHTML = `<div class="banner"><b>Step ${step + 1} of ${TUT.length}.</b> ${TUT[step]}<div class="row"><span class="muted" style="font-size:12px">Venafrum, in the age of Augustus</span><button class="btn ghost sm" data-act="tut-skip">Skip tutorial</button></div></div>`;
+    $('#banner').innerHTML = `<div class="banner"><b>Step ${step + 1} of ${TUT.length}.</b> ${TUT[step]}<div class="row"><span></span><button class="btn ghost sm" data-act="tut-skip">Skip tutorial</button></div></div>`;
   }
   function tut(step) {
     if (S.tutorial !== step) return;
