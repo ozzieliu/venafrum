@@ -1005,11 +1005,11 @@ function buildWorld() {
 
   /* ----- light presets, blended by the local clock ----- */
   const PRE = {
-    night:  { bg: '#26304a', sun: '#8a9ad0', sunI: .75, sky: '#4a5a90', gnd: '#1c1c2c', hemiI: .8,  glow: 1,   pos: [-.3, 1, .6] },
+    night:  { bg: '#3a4668', sun: '#b4c2ee', sunI: 1.5, sky: '#8494c8', gnd: '#44465c', hemiI: 1.75, glow: 1,   pos: [-.3, 1, .6] },
     dawn:   { bg: '#ead2c0', sun: '#ffa868', sunI: 2.0, sky: '#d8d0d8', gnd: '#6a5a4a', hemiI: 1.2, glow: .15, pos: [-.55, .5, .6] },
     day:    { bg: '#dfe6e2', sun: '#fff4e2', sunI: 2.6, sky: '#e3ecee', gnd: '#8c8a6c', hemiI: 1.3, glow: 0,   pos: [-.5, 1, .55] },
     golden: { bg: '#efdcb8', sun: '#ffc070', sunI: 3.0, sky: '#e8dcc0', gnd: '#7a6a4a', hemiI: 1.0, glow: .3,  pos: [-1, .5, .45] },
-    dusk:   { bg: '#9a7a8a', sun: '#ff8a55', sunI: 1.5, sky: '#8a7a9a', gnd: '#3a2e38', hemiI: .95, glow: .62, pos: [-1, .25, .4] },
+    dusk:   { bg: '#9a7f92', sun: '#ff9a6a', sunI: 1.6, sky: '#9a8cac', gnd: '#4a3e4a', hemiI: 1.2, glow: .62, pos: [-1, .25, .4] },
   };
   const KEYS = [[0, 'night'], [5, 'night'], [6.3, 'dawn'], [8.5, 'day'], [16, 'day'], [17.8, 'golden'], [19.3, 'dusk'], [20.8, 'night'], [24, 'night']];
   const MIST = [[0, .55], [5, .7], [7, .8], [9, .35], [10.5, 0], [19.5, 0], [21, .25], [24, .55]];

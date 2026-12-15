@@ -507,6 +507,45 @@ body.titled #toasts{visibility:hidden}
   #titleScreen .tmenu{margin-top:auto}
   #titleScreen .tfoot{margin-top:0;text-align:center}
 }
+/* ===================== ROMAN UX: small phones =====================
+   Scrolls keep their button in view; tutorial tips float over the farm;
+   on phones the visitor tablets live in a drawer behind a gate button. */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.scrollBox{display:flex;flex-direction:column;max-height:calc(100vh - 56px);max-height:calc(100dvh - 56px);overflow:visible}
+.scrollBox .sbody{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:14px;
+  -webkit-mask-image:linear-gradient(#000 calc(100% - 18px),transparent);mask-image:linear-gradient(#000 calc(100% - 18px),transparent)}
+.scrollBox>.row{flex:none;margin-top:6px}
+@media(max-height:640px){.scrollLayer{padding:8px}.papyrus-rolled{padding:18px 14px 14px}.scrollBox p{font-size:15px;line-height:1.38}}
+#fieldWrap{position:relative}
+#gateBtn,.gateHead{display:none}
+@media(max-width:820px){
+  /* tutorial tips: a compact strip floating over the top of the farm */
+  #banner .banner{position:absolute;left:6px;right:6px;top:6px;z-index:3;margin:0;padding:13px 10px 6px;font-size:13.5px;line-height:1.3;max-height:46%;overflow:auto;background-color:rgba(255,250,240,.95);box-shadow:0 0 0 2px var(--tess-b),0 4px 12px rgba(40,25,10,.3)}
+  #banner .banner::before{height:8px;background-size:8px 8px}
+  #banner .banner .row{margin-top:2px}
+  #banner .banner .btn.sm{min-height:36px;padding:4px 10px;font-size:13px}
+  /* the farm gets the whole middle; visitors slide up from the bottom */
+  main{grid-template-rows:minmax(0,1fr)}
+  main>section:last-child{position:fixed;left:0;right:0;bottom:0;z-index:16;padding:8px 6px calc(10px + env(safe-area-inset-bottom,0px));
+    background:var(--grain) 0 0/160px 160px,linear-gradient(#ece0c6,#dccaa5);box-shadow:0 -6px 18px rgba(40,25,10,.35);border-radius:14px 14px 0 0;
+    transform:translateY(105%);visibility:hidden;transition:transform .25s ease,visibility 0s .25s}
+  body.gate-open main>section:last-child{transform:none;visibility:visible;transition:transform .25s ease}
+  .gateHead{display:flex;align-items:center;justify-content:space-between;padding:0 4px}
+  .gateHead b{font:700 14px var(--font-carved);letter-spacing:.08em;color:var(--terra-d)}
+  .gateX{width:44px;height:40px;font-size:18px}
+  #gateBtn{display:flex;align-items:center;gap:6px;position:absolute;right:10px;bottom:10px;z-index:4;min-height:44px;padding:6px 12px;font:700 14px var(--font-carved);letter-spacing:.05em}
+  #gateBtn .gi{font-size:18px}
+  #gateBtn .gb{min-width:22px;height:22px;border-radius:11px;background:#fff3d6;color:var(--terra-d);font:bold 13px Georgia,serif;display:flex;align-items:center;justify-content:center;padding:0 5px}
+  #gateBtn.none{opacity:.8;background-color:#8a6a48}
+  #gateBtn.ready{animation:hint 1.2s ease-in-out infinite;background-color:var(--olive)}
+  body.gate-open #gateBtn{visibility:hidden}
+}
+@media(max-width:820px) and (orientation:landscape) and (max-height:500px){
+  main{grid-template-rows:minmax(0,1fr)}
+  main>section:last-child{position:static;transform:none;visibility:visible;padding:0;background:none;box-shadow:none;border-radius:0;transition:none}
+  #gateBtn,.gateHead{display:none}
+}
+footer .ver{opacity:.6;font-variant:small-caps;letter-spacing:.05em}
 </style>
 </head>
 <body>
@@ -522,7 +561,7 @@ body.titled #toasts{visibility:hidden}
     <div id="slots"></div>
   </section>
 </main>
-<footer><button data-act="help">How to farm</button> · <button data-st="chronicle">Chronicle</button> · <button data-act="dbg-toggle">Debug</button></footer>
+<footer><button data-act="help">How to farm</button> · <button data-st="chronicle">Chronicle</button> · <button data-act="dbg-toggle">Debug</button> · <span class="ver" title="Version 4">v. IV</span></footer>
 <div id="sheet" class="sheet hidden" data-act="sheet-bg"><div class="sheetInner" id="sheetInner"><button class="close" data-act="close" aria-label="Close">✕</button><div id="sheetBody"></div></div></div>
 <div id="toasts"></div>
 <div id="debug" class="hidden"></div>
@@ -1535,8 +1574,8 @@ const RUX = (typeof document === 'undefined') ? null : (function RomanUX() {
   function scroll(sc) {
     const who = sc.speaker ? `<div class="who"><span class="av">${sc.avatar || ''}</span><div><b>${escH(sc.speaker)}</b>${sc.role ? `<small>${escH(sc.role)}</small>` : ''}</div></div>` : '';
     return push(`<div class="scrollBox papyrus papyrus-rolled" role="dialog" aria-modal="true">
-      ${sc.title ? `<h3>${escH(sc.title)}</h3>` : ''}${who}
-      ${(sc.lines || []).map(line).join('')}
+      <div class="sbody">${sc.title ? `<h3>${escH(sc.title)}</h3>` : ''}${who}
+      ${(sc.lines || []).map(line).join('')}</div>
       <div class="row"><button class="btn" data-rux="ok">${escH(sc.button || 'Continue')}</button></div></div>`);
   }
   // Level-up proclamation. Accepts the engine's level-up message and lays it out as a notice.
@@ -1568,10 +1607,10 @@ const RUX = (typeof document === 'undefined') ? null : (function RomanUX() {
       return `<li class="${i === 0 ? 'now' : ''}"><span class="wic">${k.icon}</span><span class="wmid"><b>${escH(k.name)}</b> <i>${escH(k.latin || '')}</i><small>${when}</small><span class="omen">${omenFor(w.kind, w.from)}</span></span></li>`;
     }).join('');
     return push(`<div class="scrollBox papyrus papyrus-rolled forecast" role="dialog" aria-modal="true">
-      <h3>The augur's forecast</h3>
+      <div class="sbody"><h3>The augur's forecast</h3>
       <div class="who"><span class="av">${(typeof ART !== 'undefined' && ART.augur) || '🐦'}</span><div><b>Tertius</b><small>augur of Venafrum</small></div></div>
       <ul class="watches">${rows}</ul>
-      <p class="muted" style="font-size:13px">Rain wets every tile. Heat parches plain ground, but the river, wells and water jars keep tiles wet. Weather changes every six hours, one vigilia.</p>
+      <p class="muted" style="font-size:13px">Rain wets every tile. Heat parches plain ground, but the river, wells and water jars keep tiles wet. Weather changes every six hours, one vigilia.</p></div>
       <div class="row"><button class="btn" data-rux="ok">Gratias!</button></div></div>`);
   }
   function proclaim(text) {
@@ -1626,6 +1665,39 @@ const RUX = (typeof document === 'undefined') ? null : (function RomanUX() {
     setTimeout(() => { const f = el.querySelector('.tbtn'); if (f) f.focus(); }, 60);
   }
   if (document.body) titleScreen(); else document.addEventListener('DOMContentLoaded', titleScreen);
+
+  /* ---- phones: visitors live in a drawer behind a gate button ---- */
+  function gateUI() {
+    const slots = document.getElementById('slots'), wrap = document.getElementById('fieldWrap');
+    if (!slots || !wrap || document.getElementById('gateBtn')) return;
+    const sec = slots.parentElement;
+    const drawerMode = () => matchMedia('(max-width:820px)').matches && !matchMedia('(orientation:landscape) and (max-height:500px)').matches;
+    const btn = document.createElement('button');
+    btn.id = 'gateBtn'; btn.className = 'btn'; btn.type = 'button'; btn.setAttribute('aria-label', 'Visitors at the gate');
+    btn.innerHTML = '<span class="gi">🚪</span><span class="gl">Visitors</span><span class="gb">0</span>';
+    wrap.appendChild(btn);
+    const head = document.createElement('div');
+    head.className = 'gateHead'; head.innerHTML = '<b>Visitors at the gate</b><button type="button" class="gateX" aria-label="Close">✕</button>';
+    sec.insertBefore(head, sec.firstChild);
+    const upd = () => {
+      const n = slots.querySelectorAll('.tablet:not(.empty)').length;
+      const ready = !!slots.querySelector('[data-act="fill"]:not([disabled])');
+      btn.querySelector('.gb').textContent = n;
+      const tutGate = !!(window.venafrum && window.venafrum.state && window.venafrum.state.tutorial === 3);
+      btn.classList.toggle('ready', ready || tutGate); btn.classList.toggle('none', !n);
+      btn.title = n ? `${n} visitor${n > 1 ? 's' : ''} waiting${ready ? ', an order is ready to deliver' : ''}` : 'No one at the gate';
+    };
+    new MutationObserver(upd).observe(slots, { childList: true, subtree: true }); upd();
+    const open = on => document.body.classList.toggle('gate-open', on);
+    btn.addEventListener('click', e => { e.stopPropagation(); open(!document.body.classList.contains('gate-open')); });
+    head.querySelector('.gateX').addEventListener('click', e => { e.stopPropagation(); open(false); });
+    // the gate on the map opens the drawer on phones
+    document.addEventListener('click', e => {
+      const g = e.target.closest && e.target.closest('[data-act="gate"]');
+      if (g && drawerMode()) { e.stopPropagation(); open(true); }
+    }, true);
+  }
+  if (document.readyState !== 'loading') gateUI(); else document.addEventListener('DOMContentLoaded', gateUI);
 
   /* ---- events ---- */
   document.addEventListener('click', e => {
@@ -1702,7 +1774,7 @@ if (typeof document !== 'undefined') (function UI() {
     'Salve! This little plot sits on the Volturnus. Tiles beside the river are always wet, and lettuce loves water. Tap a glowing riverside tile and plant lettuce.',
     'Lettuce takes 30 minutes. Your household gods can hurry it: tap the lettuce and make an offering at the lararium.',
     'Ripe! Tap the lettuce and harvest it.',
-    'Marcus is waiting at the gate with his wax tablet. Deliver his two lettuces.',
+    'Marcus is waiting at the gate with his wax tablet. Deliver his two lettuces. (On a phone, tap the 🚪 Visitors button to see his tablet.)',
     'Your harvest also turned up an earthworm. Open the Forum: it opens at the macellum, the food market. Sell it there.',
     'Beans feed the soil. Plant fava beans on any tile: the next crops on and around that tile will grow richer.',
     'Last stop: peek into the Horreum, your storehouse. When it gets crowded you can enlarge it there.',
@@ -2004,12 +2076,18 @@ if (typeof document !== 'undefined') (function UI() {
   }
 
   /* ----- debug ----- */
+  // Debug light override for the 3D scene: real clock (default), noon or late evening.
+  const LIGHT_KEY = 'venafrum.light', LIGHT_HOUR = { day: 12, night: 22 };
+  function lightMode() { try { return localStorage.getItem(LIGHT_KEY) || 'real'; } catch (e) { return 'real'; } }
+  function applyLightMode() { const h = LIGHT_HOUR[lightMode()] ?? null; if (window.venafrum3d && window.venafrum3d.setHour) window.venafrum3d.setHour(h); }
+  [800, 2500, 6000].forEach(ms => setTimeout(() => { if (lightMode() !== 'real') applyLightMode(); }, ms));
   function renderDebug() {
     const d = $('#debug');
     d.classList.toggle('hidden', !dbgOpen);
     if (!dbgOpen) return;
     d.innerHTML = `<b>Debug</b> <button data-act="dbg-toggle" style="float:right">✕</button><div>Time: ${[1, 60, 600].map(m => `<button class="${MULT === m ? 'on' : ''}" data-act="dbg-mult" data-m="${m}">${m}x</button>`).join('')}</div>
       <div><button data-act="dbg-hour">+1 hour</button><button data-act="dbg-coins">+500 as</button><button data-act="dbg-renown">+50 renown</button><button data-act="dbg-seeds">Grant seeds</button></div>
+      <div>Light: ${[['real', 'Real clock'], ['day', 'Day'], ['night', 'Night']].map(([k, n]) => `<button class="${lightMode() === k ? 'on' : ''}" data-act="dbg-light" data-l="${k}">${n}</button>`).join('')}</div>
       <div><button data-act="dbg-sim">simulate(3)</button><button data-act="dbg-reset">Reset save</button></div>${simOut ? `<pre>${esc(simOut)}</pre>` : ''}`;
   }
   function simText(r) {
@@ -2051,6 +2129,7 @@ if (typeof document !== 'undefined') (function UI() {
       case 'tut-skip': S.tutorial = 99; break;
       case 'dbg-toggle': dbgOpen = !dbgOpen; break;
       case 'dbg-mult': MULT = +d.m; break;
+      case 'dbg-light': try { localStorage.setItem(LIGHT_KEY, d.l); } catch (e) {} applyLightMode(); break;
       case 'dbg-hour': advance(S, S.now + HOUR); break;
       case 'dbg-coins': S.coins += 500; break;
       case 'dbg-renown': addRenown(S, 50); break;
