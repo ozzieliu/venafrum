@@ -546,6 +546,33 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   #gateBtn,.gateHead{display:none}
 }
 footer .ver{opacity:.6;font-variant:small-caps;letter-spacing:.05em}
+/* ===================== v0.5: many hands, moving prices, regulars, landing ===================== */
+#hands{position:absolute;left:8px;bottom:8px;z-index:4;display:flex;flex-direction:column;align-items:flex-start;gap:6px;pointer-events:none}
+#hands .btn{pointer-events:auto;font-family:var(--font-carved);font-size:14px;letter-spacing:.03em;min-height:46px;box-shadow:0 2px 0 rgba(60,30,10,.7),0 4px 12px rgba(40,25,10,.4)}
+#hands .btn .coin{margin-left:4px}
+.up{color:var(--olive-d);font-weight:bold}.down{color:var(--terra-d);font-weight:bold}
+.demand{background:#fffaf0;border:1px solid #d3c09a;border-radius:var(--worn);padding:8px 10px;margin:0 0 8px;font-size:14px}
+.demand b{color:var(--olive-d)}
+.demand small{display:block;color:var(--ink-l);margin-top:3px}
+.sellRow.hot{background:rgba(107,122,53,.13)}
+.pips{letter-spacing:1px;color:#d9a94a;font-size:11px;margin-left:5px;white-space:nowrap}
+.pips .off{opacity:.35}
+.tablet .who .pbtn{color:inherit;text-align:left;min-height:36px;padding:0}
+.reg{align-items:flex-start}
+.reg .meter{height:6px;margin:5px 0 3px;max-width:180px}
+.reg .meter i{background:var(--bronze)}
+.reg .perk{display:block;font-size:13px;color:var(--olive-d);font-weight:bold}
+.reg .perk.off{color:var(--ink-l);font-weight:normal}
+.cargo .item{padding:7px 9px}
+.cargo .meter{height:6px;margin-top:4px}
+.cargo .done{opacity:.7}
+.slide{display:grid;grid-template-columns:84px 1fr 44px;gap:10px;align-items:center;margin:8px 0;font-size:15px}
+.slide input{width:100%;min-height:36px;accent-color:var(--terra)}
+.slide span:last-child{text-align:right;color:var(--ink-l);font-size:13px}
+.sndbtn{position:relative;font-size:15px;line-height:1;min-height:28px;min-width:26px;padding:0 2px;vertical-align:middle}
+.sndbtn::after{content:"";position:absolute;inset:-8px -5px}
+.away p{margin:0 0 6px}
+@media(max-width:820px){#hands{left:12px;bottom:10px}#hands .btn{padding:8px 11px;font-size:13px}#toasts{bottom:92px}footer{white-space:nowrap;font-size:11.5px}footer button{padding:0 3px}}
 </style>
 </head>
 <body>
@@ -554,6 +581,7 @@ footer .ver{opacity:.6;font-variant:small-caps;letter-spacing:.05em}
   <section id="fieldWrap">
     <div id="banner"></div>
     <div id="field" aria-label="Farm field"></div>
+    <div id="hands"></div>
     <p class="muted mapnote">Tap a building to visit it, or any tile to see its conditions. North is up; the Volturnus flows between the banks.</p>
   </section>
   <section>
@@ -561,11 +589,12 @@ footer .ver{opacity:.6;font-variant:small-caps;letter-spacing:.05em}
     <div id="slots"></div>
   </section>
 </main>
-<footer><button data-act="help">How to farm</button> · <button data-st="chronicle">Chronicle</button> · <button data-act="dbg-toggle">Debug</button> · <span class="ver" title="Version 4">v. IV</span></footer>
+<footer><button data-act="help">How to farm</button> · <button data-st="chronicle">Chronicle</button> · <button data-act="settings">Sound</button> · <button data-act="dbg-toggle">Debug</button> · <span class="ver" title="Version 5">v. V</span></footer>
 <div id="sheet" class="sheet hidden" data-act="sheet-bg"><div class="sheetInner" id="sheetInner"><button class="close" data-act="close" aria-label="Close">✕</button><div id="sheetBody"></div></div></div>
 <div id="toasts"></div>
 <div id="debug" class="hidden"></div>
 
+<script src="sound.js"></script>
 <script>
 'use strict';
 /* =====================================================================
@@ -608,9 +637,10 @@ const CONFIG = {
   // Row 0 is the homestead yard: not farmable, but tappable buildings.
   scenery: [
     { x: 0, y: 0, id: 'gate',     name: 'Gate',     act: 'gate' },
-    { x: 1, y: 0, id: 'hut',      name: 'Hut',      act: 'help' },
+    { x: 1, y: 0, id: 'hut',      name: 'Hut',      act: 'hut' },
     { x: 2, y: 0, id: 'lararium', name: 'Lararium', act: 'shrine' },
     { x: 3, y: 0, id: 'horreum',  name: 'Horreum',  act: 'store' },
+    { x: 4, y: 0, id: 'landing',  name: 'Landing',  act: 'landing', river: true, level: 5 }, // on the river, once the bargeman comes
     { x: 5, y: 0, id: 'forum',    name: 'Forum',    act: 'forum' },
     { x: 6, y: 0, id: 'hills',    name: '',         scenic: true },
   ],
@@ -660,7 +690,7 @@ const CONFIG = {
     lineCountWeights: [50, 35, 15],         // 1, 2, 3 lines
     qtyScaleByTier: { hut: 1, homestead: 1.2, farmstead: 1.4, villa: 1.6 },
     qty: { lettuce: [2,5], mint: [2,4], fava: [3,6], poppy: [2,4], cabbage: [2,4], garlic: [2,5], emmer: [3,8],
-           cucumber: [2,4], fig: [2,3], olive: [2,4], wildlife: [1,2], omen: [1,1] },
+           cucumber: [2,4], fig: [2,3], olive: [2,4], wildlife: [1,2], omen: [1,1], good: [1,2] },
     types: {
       trader:    { name: 'Marcus',   title: 'Forum stall trader', weight: 25, mult: [1.3, 1.5], renown: [5, 10],  qtyMult: 1.5, olive: .30,
                    wants: { lettuce: 3, cabbage: 3, emmer: 2, fava: 2, cucumber: 1 }, wildlife: ['snail'] },
@@ -677,6 +707,24 @@ const CONFIG = {
                    wants: { fig: 1, emmer: 1, cucumber: 1 }, minLines: 2, omenGiftChance: .25, hurry: true, wildlife: ['sparrow', 'snail'] },
     },
   },
+  // v0.5 living market: each unit sold pushes that crop's price down for a while; two crops a day are in demand.
+  prices: { glutPerUnit: .012, glutMax: .5, glutHalfLifeHours: 6, demandMult: 1.5, demandCount: 2 },
+  // v0.5 regulars: orders served per visitor. Tier 1 opens a perk, tier 2 and 3 pay better, tier 3 brings a gift.
+  regulars: { tiers: [3, 8, 18], pay: [0, 0, .10, .20], shrineHoursPerDay: 1, seedReturn: .25, omenMult: 2, beesBonus: 5,
+              gifts: { trader: { sapling_olive: 1 }, healer: { bucket: 3 }, legionary: { seed_emmer: 8 }, temple: { owl: 1 }, garland: { swarm: 1 }, steward: { sapling_fig: 2 } } },
+  // v0.5 olive road: olives -> oil in the press, and a barge that carries mixed cargo to Rome.
+  press: { level: 5, cost: 2000, olivesPerJar: 4, hoursPerJar: 2, maxJars: 3 },
+  barge: { level: 5, dockHours: 48, awayHours: 8, fullMult: 2, partMult: 1.2, renownBase: 20, renownPerLevel: 4,
+           crops: 3, qty: [8, 14], qtyPerLevel: .15, rareScale: .5, oil: [1, 3] },
+  // Bought from the bargeman. voyages = full cargoes sent before he will sell it.
+  keepsakes: [
+    { id: 'herm',     icon: '🗿', name: 'Herm of Mercury',    voyages: 1, cost: 1500,  perk: 'The macellum pays 5% more.' },
+    { id: 'sundial',  icon: '🕰️', name: 'Bronze sundial',     voyages: 2, cost: 2500,  perk: 'New visitors arrive 10 minutes sooner.' },
+    { id: 'fountain', icon: '🐬', name: 'Dolphin fountain',   voyages: 3, cost: 4000,  perk: 'You keep one more water jar.' },
+    { id: 'flora',    icon: '🌼', name: 'Statue of Flora',    voyages: 5, cost: 6000,  perk: 'Bees and cicadas turn up 10% more often in flowers and herbs.' },
+    { id: 'minerva',  icon: '🦉', name: 'Minerva of the olives', voyages: 7, cost: 9000, perk: 'Olives earn +10% growth points.' },
+    { id: 'canem',    icon: '🐕', name: 'CAVE CANEM mosaic',  voyages: 9, cost: 12000, perk: 'Room for 20 more goods in the horreum.' },
+  ],
   market: { rotateHours: 4, rerollsPerDay: 3, buyMarkup: 1.5, dealMarkup: 1.25, dealChance: .3,
             offers: [4, 6], seedBundle: 5, bundleDiscount: .8, oliveSaplingWeight: 3 },
 };
@@ -695,6 +743,8 @@ for (const [id, c] of Object.entries(CROPS)) {
 for (const [id, w] of Object.entries(CONFIG.wildlife)) defItem(id, { kind: 'wildlife', name: w.name, value: w.value, storable: true, pool: w.pool, unlock: w.unlock });
 for (const [id, o] of Object.entries(CONFIG.omens)) defItem(id, { kind: 'omen', name: o.name, value: o.value, storable: true, unlock: o.unlock, lore: o.lore });
 defItem('bucket', { kind: 'consumable', name: 'Water jar', value: 0 }); // id kept as 'bucket' for saves; S.inv.bucket = full jars
+// the olive chain: inputs are per one amphora of oil
+defItem('oil', { kind: 'good', name: 'Olive oil', latin: 'oleum', value: 110, storable: true, inputs: { olive: CONFIG.press.olivesPerJar }, container: 'amphora' });
 defItem('well', { kind: 'structure', name: 'Well', value: CONFIG.well.cost });
 function seedId(crop) { return (CROPS[crop].type === 'tree' ? 'sapling_' : 'seed_') + crop; }
 
@@ -710,6 +760,7 @@ const ART = {
   // each crop's tint frames its tile, so beds read at a glance even while everything is a sprout
   tint: { lettuce: '#c6ea5c', mint: '#2fb39a', fava: '#4a6f1c', poppy: '#e2453a', cabbage: '#8cc7d6', garlic: '#f4ecdc',
           emmer: '#e9bb3f', cucumber: '#1f7a3a', fig: '#8a4fa0', olive: '#c3cc6a' },
+  oil: '🏺', press: '⚙️', landing: '⛵',
   gate: '🚪', hut: '🛖', lararium: '🏛️', horreum: '🧺', pines: '🌲', hills: '⛰️', sign: '🪧',
 };
 function art(id) {
@@ -889,8 +940,9 @@ function computeMods(S, x, y, cropId, t, opt = {}) {
   if (rich) items.push({ label: 'Rich soil from beans', v: M.richSoil });
   const nb = neighbors(S, x, y);
   const bees = nb.filter(n => n.t.crop && CROPS[n.t.crop].flowering).length;
-  if (bees) items.push({ label: `Bees from ${bees} flowering neighbor${bees > 1 ? 's' : ''}`, v: M.bees * bees });
+  if (bees) items.push({ label: `Bees from ${bees} flowering neighbor${bees > 1 ? 's' : ''}`, v: beesBonus(S) * bees });
   if (c.climbs && nb.some(n => isTree(n.t))) items.push({ label: 'Vine climbs a neighboring tree', v: M.vine });
+  if (cropId === 'olive' && hasKeepsake(S, 'minerva')) items.push({ label: 'Minerva watches the olives', v: 10 });
   if (S.favorableUntil > t) items.push({ label: 'Favorable hour', v: M.favorable });
   const ward = nb.some(n => n.t.crop && CROPS[n.t.crop].ward);
   if (ward) {
@@ -931,7 +983,7 @@ function advance(S, t) {
   for (const k in S.tiles) advanceTile(S, k, t);
   // shrine recharge
   const capMs = CONFIG.shrine.capHours * HOUR;
-  S.shrine = Math.min(capMs, S.shrine + dt * CONFIG.shrine.rechargeHoursPerDay / 24);
+  S.shrine = Math.min(capMs, S.shrine + dt * shrineRate(S) / 24);
   refillJars(S, t);
   // visitors
   const V = CONFIG.visitors;
@@ -956,9 +1008,12 @@ function advance(S, t) {
     S.market = genMarket(S, at);
     if (keepDay === S.market.day) S.market.rerolls = keepRerolls;
   }
+  stepPress(S, t);
+  stepBarge(S, t);
   const day = dayIndex(t);
   if (day !== S.market.day) { S.market.day = day; S.market.rerolls = CONFIG.market.rerollsPerDay; }
   S.now = t;
+  prices(S);
 }
 function dayIndex(t) { const d = new Date(t); return d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate(); }
 
@@ -972,7 +1027,7 @@ function tier(S) {
   return 'hut';
 }
 const TIER_NAME = { hut: 'Hut', homestead: 'Homestead', farmstead: 'Farmstead', villa: 'Villa' };
-function storeCap(S) { return CONFIG.storehouse.baseCap + CONFIG.storehouse.upgrades.slice(0, S.storeLvl).reduce((a, u) => a + u.add, 0); }
+function storeCap(S) { return CONFIG.storehouse.baseCap + CONFIG.storehouse.upgrades.slice(0, S.storeLvl).reduce((a, u) => a + u.add, 0) + (hasKeepsake(S, 'canem') ? 20 : 0); }
 function storeUsed(S) { let n = 0; for (const [id, q] of Object.entries(S.inv)) if (ITEMS[id] && ITEMS[id].storable) n += q; return n; }
 function itemUnlocked(S, id) {
   const it = ITEMS[id]; if (!it) return false;
@@ -993,7 +1048,7 @@ function addRenown(S, n) {
 const UNLOCK_TIP = { Poppy: 'bees boost its neighbors', Garlic: 'wards neighbors from penalties', Mint: 'loves shade and water', Olive: 'the pride of Venafrum', Cucumber: 'climbs trees for a bonus', Fig: 'casts shade' };
 function onLevelUp(S, l) {
   const unlocked = Object.entries(CROPS).filter(([, c]) => c.unlock === l).map(([, c]) => c.name + (UNLOCK_TIP[c.name] ? ' (' + UNLOCK_TIP[c.name] + ')' : ''));
-  emit(`Renown ${l}! ${unlocked.length ? 'New crops: ' + unlocked.join(', ') + '. ' : ''}${CONFIG.plots.filter(p => p.level === l && !p.gift).map(p => p.name + ' is for sale. ').join('')}`, 'good');
+  emit(`Renown ${l}! ${unlocked.length ? 'New crops: ' + unlocked.join(', ') + '. ' : ''}${CONFIG.plots.filter(p => p.level === l && !p.gift).map(p => p.name + ' is for sale. ').join('')}${l === CONFIG.press.level ? 'The builders can raise an olive press at your horreum. ' : ''}`, 'good');
   for (const p of CONFIG.plots) if (p.gift && p.level === l && !S.plots.includes(p.id)) grantPlot(S, p.id);
 }
 function grantPlot(S, id) {
@@ -1038,6 +1093,7 @@ function harvest(S, k) {
   // wildlife
   const wet = !!wetSource(S, x, y, S.now);
   const pools = Object.fromEntries(c.finds);
+  if (pools.blossom && hasKeepsake(S, 'flora')) pools.blossom += .10;
   if (wet) pools.soil = (pools.soil || 0) + CONFIG.wetSoilFindBonus;
   for (const [pool, p] of Object.entries(pools)) {
     if (rand(S) < p) {
@@ -1048,17 +1104,53 @@ function harvest(S, k) {
   }
   if (S.tutorial === 2 && cropId === 'lettuce' && !(S.inv.worm > 0)) { addInv(S, 'worm', 1); S.stats.finds++; got.push('an earthworm'); }
   let omen = null;
-  if (c.omen && rand(S) < c.omen[1]) { omen = c.omen[0]; addInv(S, omen, 1); S.stats.omens++; }
+  if (c.omen && rand(S) < c.omen[1] * (perk(S, 'temple') ? CONFIG.regulars.omenMult : 1)) { omen = c.omen[0]; addInv(S, omen, 1); S.stats.omens++; }
   // seeds back
-  const sp = t.old ? CONFIG.oldOlive.saplingDrop : (c.seedReturn ?? CONFIG.seedReturn);
+  const sp = t.old ? CONFIG.oldOlive.saplingDrop : Math.max(c.seedReturn ?? CONFIG.seedReturn, perk(S, 'legionary') ? CONFIG.regulars.seedReturn : 0);
   if (rand(S) < sp) { addInv(S, seedId(cropId), 1); got.push(aan(ITEMS[seedId(cropId)].name.toLowerCase())); }
   // legumes enrich this tile and its neighbors
   if (c.enriches) { t.rich = true; for (const n of neighbors(S, x, y)) n.t.rich = true; }
   if (t.old) Object.assign(t, { plantedAt: S.now, pts: 0, ticks: 0 });
-  else Object.assign(t, { crop: null, pts: 0, ticks: 0, plantedAt: 0, richActive: false });
+  else Object.assign(t, { crop: null, last: cropId, pts: 0, ticks: 0, plantedAt: 0, richActive: false }); // last: what replantAll() puts back
   emit('Harvested ' + got.join(', ') + '.', 'good');
   if (omen) emit(`An omen! ${ITEMS[omen].name}. ${ITEMS[omen].lore}`, 'omen');
   return ok({ crop: cropId, qty, tier: tr, omen });
+}
+// Harvest every ripe bed in one go, dearest first, until the horreum is full. One summary toast instead of one per bed.
+function ripeKeys(S) { return Object.keys(S.tiles).filter(k => S.tiles[k].crop && S.tiles[k].ticks >= CONFIG.ticksPerCrop); }
+function harvestAll(S) {
+  const worth = k => { const t = S.tiles[k]; return (t.old ? CONFIG.oldOlive.yield : CROPS[t.crop].yield[tierOf(t.pts)]) * CROPS[t.crop].sell; };
+  const keys = ripeKeys(S).sort((a, b) => worth(b) - worth(a));
+  if (!keys.length) return fail('Nothing is ripe yet.');
+  if (storeUsed(S) >= storeCap(S)) { S.stats.blocked++; return fail('The horreum is full. Sell or deliver goods first.'); }
+  const outer = EVENTS, before = Object.assign({}, S.inv); EVENTS = [];
+  let n = 0, r = null;
+  for (const k of keys) { r = harvest(S, k); if (!r.ok) break; n++; }
+  const omens = EVENTS.filter(e => e.kind === 'omen'); EVENTS = outer;
+  const got = Object.keys(S.inv).filter(id => S.inv[id] > (before[id] || 0)).map(id => `${S.inv[id] - (before[id] || 0)} ${ITEMS[id].name.toLowerCase()}`);
+  emit(`Harvested ${n} bed${n > 1 ? 's' : ''}: ${got.join(', ')}.${n < keys.length ? ' The horreum is full. ' + (keys.length - n) + ' still standing.' : ''}`, 'good');
+  EVENTS.push(...omens);
+  return ok({ n, left: keys.length - n });
+}
+// Beds that can take their last crop again right now: seed in hand, or common seed you can afford.
+function replantPlan(S) {
+  const seeds = {}; let coins = S.coins, cost = 0; const keys = [];
+  for (const [k, t] of Object.entries(S.tiles)) {
+    if (t.crop || t.well || !t.last || !itemUnlocked(S, t.last)) continue;
+    const id = t.last, sid = seedId(id), c = CROPS[id], left = seeds[id] ?? (S.inv[sid] || 0);
+    if (left > 0) seeds[id] = left - 1;
+    else if (!c.rare && coins >= c.seedCost) { coins -= c.seedCost; cost += c.seedCost; seeds[id] = 0; }
+    else continue;
+    keys.push(k);
+  }
+  return { keys, cost };
+}
+function replantAll(S) {
+  const { keys, cost } = replantPlan(S);
+  if (!keys.length) return fail('No beds to replant.');
+  let n = 0; for (const k of keys) if (plant(S, k, S.tiles[k].last).ok) n++;
+  emit(`${n} bed${n > 1 ? 's' : ''} replanted${cost ? ' for ' + cost + ' as of seed' : ''}.`, 'good');
+  return ok({ n, cost });
 }
 const aan = w => (/^[aeiou]/.test(w) ? 'an ' : 'a ') + w;
 function useBucket(S, k) {
@@ -1074,7 +1166,7 @@ function useBucket(S, k) {
   return ok();
 }
 /* Water jars: carried up from the river, one refills at a time. Gifts can overfill. */
-function jarCap(S) { return CONFIG.jars.base + CONFIG.jars.perHorreum * (S.storeLvl || 0); }
+function jarCap(S) { return CONFIG.jars.base + CONFIG.jars.perHorreum * (S.storeLvl || 0) + (hasKeepsake(S, 'fountain') ? 1 : 0); }
 function jarRefillMs(S) { return (Object.values(S.tiles).some(t => t.well) ? CONFIG.jars.wellRefillHours : CONFIG.jars.refillHours) * HOUR; }
 function refillJars(S, t) {
   const cap = jarCap(S);
@@ -1112,12 +1204,149 @@ function offerOmen(S, id) {
 }
 function sell(S, id, n) {
   n = Math.min(n, S.inv[id] || 0); if (n <= 0) return fail('Nothing to sell.');
-  const v = ITEMS[id].value * n;
+  const v = saleValue(S, id, n);
   addInv(S, id, -n); gainCoins(S, v, 'market');
-  if (id === 'olive') S.stats.oliveIncome += v;
+  if (CROPS[id]) { const M = prices(S); M.glut[id] = Math.min(CONFIG.prices.glutMax, (M.glut[id] || 0) + n * CONFIG.prices.glutPerUnit); }
+  if (id === 'olive' || id === 'oil') S.stats.oliveIncome += v;
   if (CROPS[id]) S.stats.incomeByCrop[id] = (S.stats.incomeByCrop[id] || 0) + v;
   return ok({ coins: v });
 }
+/* ---------- living market (v0.5) ----------------------------------------
+   S.mkt = { at, day, today:[ids], next:[ids], glut:{id: 0..glutMax} }, created on first use.
+   Prices only move for crops. Wildlife, omens and oil sell at base price. */
+function pickDemand(S, not) {
+  const pool = Object.keys(CROPS).filter(id => itemUnlocked(S, id) && !not.includes(id)), out = [];
+  while (out.length < CONFIG.prices.demandCount - (level(S) < 2 ? 1 : 0) && pool.length) out.push(pool.splice(Math.floor(rand(S) * pool.length), 1)[0]);
+  return out;
+}
+function prices(S) {
+  const P = CONFIG.prices, day = dayIndex(S.now);
+  const M = S.mkt || (S.mkt = { at: S.now, day: 0, today: [], next: [], glut: {} });
+  if (S.now > M.at) {
+    const k = Math.pow(.5, (S.now - M.at) / (P.glutHalfLifeHours * HOUR));
+    for (const id in M.glut) if ((M.glut[id] *= k) < .004) delete M.glut[id];
+    M.at = S.now;
+  }
+  if (M.day !== day) { M.today = M.next.length ? M.next : pickDemand(S, []); M.next = pickDemand(S, M.today); M.day = day; }
+  return M;
+}
+const inDemand = (S, id) => prices(S).today.includes(id);
+function unitPrice(S, id, glut) {
+  let v = ITEMS[id].value * (hasKeepsake(S, 'herm') ? 1.05 : 1);
+  if (CROPS[id]) v *= (inDemand(S, id) ? CONFIG.prices.demandMult : 1) * (1 - (glut ?? prices(S).glut[id] ?? 0));
+  return v;
+}
+function saleValue(S, id, n) { // what n units fetch now; each one sold lowers the next
+  let g = prices(S).glut[id] || 0, v = 0;
+  for (let i = 0; i < n; i++) { v += unitPrice(S, id, g); g = Math.min(CONFIG.prices.glutMax, g + CONFIG.prices.glutPerUnit); }
+  return n > 0 ? Math.max(1, Math.round(v)) : 0;
+}
+const offerPrice = (S, o) => Math.ceil(o.price * (CROPS[o.id] && inDemand(S, o.id) ? CONFIG.prices.demandMult : 1)); // no buying low to sell high next door
+
+/* ---------- regulars (v0.5) ---------------------------------------------
+   S.regulars[visitor] = orders served. Only the person themself counts, not a story guest who borrows their type. */
+function servedBy(S, vid) { return (S.regulars && S.regulars[vid]) || 0; }
+function regularTier(S, vid) { const n = servedBy(S, vid); return CONFIG.regulars.tiers.filter(t => n >= t).length; }
+const perk = (S, vid) => regularTier(S, vid) >= 1;
+const beesBonus = S => CONFIG.mod.bees + (perk(S, 'garland') ? CONFIG.regulars.beesBonus : 0);
+const shrineRate = S => CONFIG.shrine.rechargeHoursPerDay + (perk(S, 'healer') ? CONFIG.regulars.shrineHoursPerDay : 0);
+function countRegular(S, o) {
+  const V = CONFIG.visitors.types[o.visitor];
+  if (!CONFIG.regulars.gifts[o.visitor] || (o.name && o.name !== V.name)) return;
+  const before = regularTier(S, o.visitor);
+  (S.regulars || (S.regulars = {}))[o.visitor] = servedBy(S, o.visitor) + 1;
+  const now = regularTier(S, o.visitor);
+  if (now === before) return;
+  if (now === 3) { for (const [id, n] of Object.entries(CONFIG.regulars.gifts[o.visitor])) addInv(S, id, n); }
+  if (typeof STORY !== 'undefined') STORY.onRegular(S, o.visitor, now);
+}
+
+/* ---------- the olive press (v0.5) --------------------------------------
+   S.press = { jars, nextAt }: jars still to press, and when the next one is done. */
+function buildPress(S) {
+  if (S.press) return fail('You already have a press.');
+  if (level(S) < CONFIG.press.level) return fail('Needs renown ' + CONFIG.press.level + '.');
+  if (!spend(S, CONFIG.press.cost)) return fail('Not enough bronze.');
+  S.press = { jars: 0, nextAt: 0 };
+  emit('The press is up. The stone alone took four men and most of a day.', 'good');
+  return ok();
+}
+function pressRoom(S) { return S.press ? Math.min(CONFIG.press.maxJars - S.press.jars, Math.floor((S.inv.olive || 0) / CONFIG.press.olivesPerJar)) : 0; }
+function loadPress(S, n) {
+  n = Math.min(n, pressRoom(S)); if (n <= 0) return fail(S.press ? `The press needs ${CONFIG.press.olivesPerJar} olives a jar.` : 'No press yet.');
+  addInv(S, 'olive', -n * CONFIG.press.olivesPerJar);
+  if (!S.press.jars) S.press.nextAt = S.now + CONFIG.press.hoursPerJar * HOUR;
+  S.press.jars += n;
+  return ok({ n });
+}
+function stepPress(S, t) {
+  const P = S.press; if (!P || !P.jars) return;
+  let n = 0; while (P.jars > 0 && t >= P.nextAt) { P.jars--; n++; P.nextAt += CONFIG.press.hoursPerJar * HOUR; }
+  if (n) { addInv(S, 'oil', n); S.stats.oil = (S.stats.oil || 0) + n; emit(`The press has filled ${n === 1 ? 'an amphora' : n + ' amphorae'} with oil.`, 'good'); }
+}
+
+/* ---------- the barge to Rome (v0.5) ------------------------------------
+   S.barge = { state: 'docked'|'away', until, lines: [{ id, need, have }], voyages, full, last }.
+   Loading takes goods out of the horreum at once. A full cargo can leave early and pays double. */
+function newManifest(S) {
+  const B = CONFIG.barge, lvl = level(S), scale = 1 + (lvl - B.level) * B.qtyPerLevel;
+  const pool = Object.keys(CROPS).filter(id => itemUnlocked(S, id) && id !== 'lettuce').map(id => [id, CROPS[id].rare ? 2 : 3]), lines = [];
+  if (S.press) lines.push({ id: 'oil', need: rint(S, B.oil[0], B.oil[1]), have: 0 });
+  let p = pool;
+  for (let i = 0; i < B.crops && p.length; i++) {
+    const id = pickW(S, p); p = p.filter(e => e[0] !== id);
+    lines.push({ id, need: Math.max(3, Math.round(rint(S, B.qty[0], B.qty[1]) * scale * (CROPS[id].rare ? B.rareScale : 1))), have: 0 });
+  }
+  return lines;
+}
+const bargeOpen = S => level(S) >= CONFIG.barge.level;
+const cargoFull = S => S.barge.lines.every(l => l.have >= l.need);
+const cargoAny = S => S.barge.lines.some(l => l.have > 0);
+function cargoPay(S, full) { return Math.round(S.barge.lines.reduce((a, l) => a + l.have * ITEMS[l.id].value, 0) * (full ? CONFIG.barge.fullMult : CONFIG.barge.partMult)); }
+const bargeRenown = S => CONFIG.barge.renownBase + CONFIG.barge.renownPerLevel * level(S);
+function stepBarge(S, t) {
+  const C = CONFIG.barge;
+  if (!S.barge) { if (!bargeOpen(S)) return; S.barge = { state: 'docked', until: t + C.dockHours * HOUR, lines: newManifest(S), voyages: 0, full: 0, last: null }; }
+  const B = S.barge;
+  for (let g = 0; g < 200 && t >= B.until; g++) {
+    if (B.state === 'docked' && cargoAny(S)) sailBarge(S, B.until);
+    else if (B.state === 'docked') { B.lines = newManifest(S); B.until += C.dockHours * HOUR; } // empty deck: he waits with a new list
+    else {
+      const full = cargoFull(S), pay = cargoPay(S, full);
+      S.coins += pay; S.stats.coinsBarge = (S.stats.coinsBarge || 0) + pay;
+      for (const l of B.lines) if (l.id === 'olive' || l.id === 'oil') S.stats.oliveIncome += Math.round(l.have * ITEMS[l.id].value * (full ? C.fullMult : C.partMult));
+      B.voyages++; if (full) B.full++;
+      B.last = { full, pay };
+      const rn = full ? bargeRenown(S) : 0;
+      emit(`Nonius is back from Rome with ${pay} as${full ? ' and ' + rn + ' renown. A full deck pays double' : '. Half a deck, half a smile'}.`, 'good');
+      B.state = 'docked'; B.until += C.dockHours * HOUR; B.lines = newManifest(S);
+      if (rn) addRenown(S, rn);
+    }
+  }
+}
+function sailBarge(S, at) { S.barge.state = 'away'; S.barge.until = at + CONFIG.barge.awayHours * HOUR; }
+function loadBarge(S, i) { // i: one line, or null for everything on the list
+  const B = S.barge; if (!B || B.state !== 'docked') return fail('The barge is away.');
+  let n = 0;
+  for (const l of i == null ? B.lines : [B.lines[i]]) { const q = Math.min(l.need - l.have, S.inv[l.id] || 0); if (q > 0) { addInv(S, l.id, -q); l.have += q; n += q; } }
+  return n ? ok({ n, full: cargoFull(S) }) : fail('Nothing on his list is in your horreum.');
+}
+function sendBarge(S) {
+  const B = S.barge; if (!B || B.state !== 'docked') return fail('The barge is away.');
+  if (!cargoFull(S)) return fail('The list is not full yet.');
+  sailBarge(S, S.now); emit(`Nonius casts off with a full deck. Back in ${CONFIG.barge.awayHours} hours.`, 'good');
+  return ok();
+}
+const hasKeepsake = (S, id) => !!(S.keepsakes && S.keepsakes.includes(id));
+function buyKeepsake(S, id) {
+  const k = CONFIG.keepsakes.find(x => x.id === id); if (!k || hasKeepsake(S, id)) return fail('You already have it.');
+  if (!S.barge || S.barge.full < k.voyages) return fail(`He sells it after ${k.voyages} full cargo${k.voyages > 1 ? 'es' : ''}.`);
+  if (!spend(S, k.cost)) return fail('Not enough bronze.');
+  (S.keepsakes || (S.keepsakes = [])).push(id);
+  emit(`${k.name} unloaded and set up in the yard. ${k.perk}`, 'good');
+  return ok();
+}
+
 function buySeed(S, cropId, n) {
   const c = CROPS[cropId];
   if (c.rare || !itemUnlocked(S, cropId)) return fail('Not sold here.');
@@ -1128,7 +1357,7 @@ function buyOffer(S, stall, i) {
   const o = S.market[stall][i];
   if (!o || o.stock <= 0) return fail('Sold out.');
   if (stall === 'goods' && ITEMS[o.id].storable && storeUsed(S) + o.qty > storeCap(S)) return fail('No room in the horreum.');
-  if (!spend(S, o.price)) return fail('Not enough bronze.');
+  if (!spend(S, stall === 'goods' ? offerPrice(S, o) : o.price)) return fail('Not enough bronze.');
   addInv(S, o.id, o.qty); o.stock--; return ok();
 }
 function reroll(S) {
@@ -1161,7 +1390,7 @@ function fillOrder(S, i) {
   gainCoins(S, o.coins, 'order'); addRenown(S, o.renown);
   for (const l of o.lines) {
     const part = l.coins ?? o.coins;
-    if (l.id === 'olive') S.stats.oliveIncome += part;
+    if (l.id === 'olive' || l.id === 'oil') S.stats.oliveIncome += part;
     if (CROPS[l.id]) S.stats.incomeByCrop[l.id] = (S.stats.incomeByCrop[l.id] || 0) + part;
   }
   const ex = o.extras || {};
@@ -1172,8 +1401,9 @@ function fillOrder(S, i) {
   emit(`${o.name || V.name} thanks you: +${o.coins} as, +${o.renown} renown${Object.keys(ex).length ? ', plus ' + Object.entries(ex).map(([id, n]) => n + ' ' + ITEMS[id].name.toLowerCase()).join(', ') : ''}.`, 'good');
   if (o.story && typeof STORY !== 'undefined') STORY.onFill(S, o); // story.js: sealed story tablets
   if (o.augur) startWeather(S);
+  countRegular(S, o);
   slot.order = null;
-  slot.next = S.now + CONFIG.visitors.arrivalMinutes * MIN + (rand(S) * 2 - 1) * CONFIG.visitors.arrivalJitterMinutes * MIN;
+  slot.next = S.now + (CONFIG.visitors.arrivalMinutes - (hasKeepsake(S, 'sundial') ? 10 : 0)) * MIN + (rand(S) * 2 - 1) * CONFIG.visitors.arrivalJitterMinutes * MIN;
   return ok();
 }
 function dismissOrder(S, i) {
@@ -1188,12 +1418,18 @@ function fail(msg) { return { ok: false, msg }; }
 
 /* ---------- orders ------------------------------------------------------ */
 const SAY = {
-  trader: ['Salve, friend! The forum crowd is hungry today.', 'Bulk and fair, as always. My stall is waiting!', 'Greens sell fast this week. Can you spare some?'],
-  healer: ['Bona dies! A fever in the village needs my remedies.', 'Herbs for a poultice, if the gods allow.', "Old Tertia's cough again. Can you help?"],
-  legionary: ['Twenty years with the legion, and I still miss good puls.', 'Ave, neighbor! My hearth needs grain.', 'Camp porridge, like old times. Spare some far?'],
-  temple: ['The priests ask for proper offerings this week.', 'Small creatures for the augurs, please. Gently!', 'Pax deorum, friend. The temple has needs.'],
-  garland: ['A wedding in the forum! I need blossoms.', 'Garlands for the Floralia, and quickly!', 'Red petals, if you have them. Bright ones.'],
-  steward: ["The dominus hosts a dinner. Only the finest will do.", "My master's table expects Venafran olives.", 'A large order from the villa on the hill. We pay well.'],
+  trader: ['Greens move fast this week. Yours are cheap, so they move faster.', "A Capuan offered me half. I'm offering you slightly more than half.", "I told the forum it's fresh. Make me honest.",
+           "My brother-in-law wants a stall next to mine. Help me bury him.", "Whatever they say I charge for these, I don't. I charge more."],
+  healer: ["Tertia's cough again. She says it's the river air. It's the wine.", 'The tanner has a rash. I have opinions about the tanner.', 'Three stomachs since breakfast, all from the same sausage.',
+           "The baker's boy ate a candle. He's fine. The candle isn't.", 'I need it before noon. The patient needs it before that.'],
+  legionary: ["Your uncle couldn't pitch a tent. Grew good food though. Bring me some.", 'Knee says rain. Knee said that in Gaul too. Feed the knee.', 'Eleven years on camp porridge. I miss it. Tell nobody.',
+              'A mule once ate my rations and got promoted. Load me up.', 'March it over here. No, faster than that.'],
+  temple: ['Clean ones. Last week someone sent me mud with a snail in it.', 'The rite calls for exactly this many. Not roughly. Exactly.', 'The priest dropped the last offering. We are not discussing it.',
+           'The goddess can tell when you pick from the back of the pile.', 'Bring it to the side door. The front door is for donors.'],
+  garland: ["Cornelia's sister is engaged now too, out of spite, and she wants more flowers than Cornelia had.", "The fuller's wife ordered a wreath and won't say for whom, so everybody knows.", 'Two weddings, one garland maker, and the grooms are cousins who hate each other.',
+            'Somebody sat on the last batch. It was the bride.', 'Bright ones. The bridesmaids are plain and the family knows it.'],
+  steward: ['The dominus finds your farm charming. He has not seen it.', 'Twelve guests, nine of them important. You need not know which.', 'The last supplier sent small ones. We no longer say his name.',
+            'The dominus will pay well. He would like you to notice that.', 'Wash it first. We have had incidents.'],
 };
 // Most visitors wait until served or sent away. Hurried ones leave 8h after you first see their tablet.
 function seeOrders(S) { for (const s of S.slots) if (s.order && s.order.hurry && !s.order.expires) s.order.expires = S.now + CONFIG.visitors.expireHours * HOUR; }
@@ -1219,7 +1455,8 @@ function genOrder(S, at) {
   }
   if (!lines.length) lines.push('lettuce');
   const scale = V.qtyScaleByTier[tier(S)];
-  const mult = rrange(S, v.mult);
+  if (S.press && ['steward', 'temple', 'healer'].includes(vid) && rand(S) < .3) lines.push('oil');
+  const mult = rrange(S, v.mult) + CONFIG.regulars.pay[regularTier(S, vid)];
   let coins = 0;
   const L = lines.map(id => {
     const it = ITEMS[id];
@@ -1254,7 +1491,8 @@ function genMarket(S, at) {
   const seeds = [], nS = rint(S, M.offers[0], M.offers[1]);
   let p = pool.slice();
   while (seeds.length < nS && p.length) { const o = pickW(S, p); seeds.push(Object.assign({}, o)); p = p.filter(e => e[0] !== o); }
-  const goodsPool = Object.values(ITEMS).filter(it => it.storable && it.kind !== 'omen' && itemUnlocked(S, it.id));
+  if (lvl >= CROPS.olive.unlock && perk(S, 'steward') && !seeds.some(o => o.id === 'sapling_olive')) seeds.push({ id: 'sapling_olive', qty: 1, price: CROPS.olive.seedCost, stock: 1, note: 'prize' }); // Septimus puts in a word
+  const goodsPool = Object.values(ITEMS).filter(it => it.storable && it.kind !== 'omen' && it.kind !== 'good' && itemUnlocked(S, it.id));
   const goods = [], nG = rint(S, M.offers[0], M.offers[1]);
   let g = goodsPool.slice();
   while (goods.length < nG && g.length) {
@@ -1284,9 +1522,15 @@ function botSession(S, gapH, log) {
     const ripe = Object.entries(S.tiles).filter(([, t]) => t.crop && t.ticks >= N).sort((a, b) => value(b[1]) - value(a[1]));
     for (const [k] of ripe) if (!harvest(S, k).ok) break;
     S.slots.forEach((s, i) => { if (s.order) fillOrder(S, i); });
-    const need = orderNeeds(S);
+    const need = orderNeeds(S), stuck = storeUsed(S) >= storeCap(S);
+    if (S.barge && S.barge.state === 'docked') {
+      for (const l of S.barge.lines) { const q = Math.min(l.need - l.have, (S.inv[l.id] || 0) - (need[l.id] || 0)); if (q > 0) { addInv(S, l.id, -q); l.have += q; } }
+      if (cargoFull(S)) sendBarge(S);
+    }
+    if (S.press) { const spare = Math.floor(((S.inv.olive || 0) - (need.olive || 0)) / CONFIG.press.olivesPerJar); if (spare > 0) loadPress(S, spare); }
     for (const [id, q] of Object.entries(S.inv)) {
       const it = ITEMS[id]; if (!it || !it.storable) continue;
+      if (stuck && pass === 3) { sell(S, id, Math.ceil(q / 2)); continue; } // never hoard yourself into a corner
       // keep a small pantry of every crop so new visitors can be served on the spot
       const roomy = storeUsed(S) < storeCap(S) * .7;
       let keep = need[id] || 0;
@@ -1297,6 +1541,8 @@ function botSession(S, gapH, log) {
     }
   }
   // 3. purchases
+  if (!S.press && level(S) >= CONFIG.press.level && S.coins >= CONFIG.press.cost + 200) buildPress(S);
+  for (const k of CONFIG.keepsakes) if (S.barge && S.barge.full >= k.voyages && !hasKeepsake(S, k.id) && S.coins >= k.cost + 300) buyKeepsake(S, k.id);
   for (const p of CONFIG.plots) if (canBuyPlot(S, p.id) && S.coins >= p.cost + 60) buyPlot(S, p.id);
   const u = CONFIG.storehouse.upgrades[S.storeLvl];
   if (u && S.coins >= u.cost + 150 && (S.stats.blocked > (S._lastBlocked || 0) || storeUsed(S) > storeCap(S) * .7)) buyUpgrade(S);
@@ -1322,7 +1568,7 @@ function botSession(S, gapH, log) {
     for (const l of miss) {
       const j = S.market.goods.findIndex(g => g.id === l.id && g.stock >= l.qty - (S.inv[l.id] || 0));
       if (j < 0) { cost = Infinity; break; }
-      const n = l.qty - (S.inv[l.id] || 0); cost += n * S.market.goods[j].price; buys.push([j, n]);
+      const n = l.qty - (S.inv[l.id] || 0); cost += n * offerPrice(S, S.market.goods[j]); buys.push([j, n]);
     }
     if (miss.length && cost < o.coins * .6 && S.coins >= cost) { for (const [j, n] of buys) for (let q = 0; q < n; q++) buyOffer(S, 'goods', j); fillOrder(S, i); return; }
     if (miss.some(l => !CROPS[l.id]) && cost === Infinity && !o.tutorial) dismissOrder(S, i);
@@ -1330,6 +1576,7 @@ function botSession(S, gapH, log) {
   // 5. plant: first cover what visitors are asking for, then the best value per hour we are away
   const need = orderNeeds(S);
   const short = {};
+  const cargo = {}; if (S.barge && S.barge.state === 'docked') for (const l of S.barge.lines) if (CROPS[l.id]) cargo[l.id] = l.need - l.have;
   for (const [id, q] of Object.entries(need)) if (CROPS[id]) short[id] = q - (S.inv[id] || 0);
   const pending = {}; // crops already growing count toward the shortfall
   for (const t of Object.values(S.tiles)) if (t.crop) pending[t.crop] = (pending[t.crop] || 0) + (t.old ? CONFIG.oldOlive.yield : CROPS[t.crop].yield[0]);
@@ -1354,7 +1601,8 @@ function botSession(S, gapH, log) {
       const have = S.inv[seedId(id)] > 0;
       if (!have && (c.rare || S.coins < c.seedCost)) continue;
       const pr = projectPlant(S, k, id);
-      let val = c.yield[pr.tier] * c.sell * (need[id] ? 1.3 : 1) - (c.rare ? c.seedCost * .5 : c.seedCost);
+      const grown = Object.values(S.tiles).filter(t => t.crop === id).length * 3;
+      let val = c.yield[pr.tier] * unitPrice(S, id, Math.min(.5, (prices(S).glut[id] || 0) * .5 + grown * .006)) * (need[id] ? 1.3 : 1) * ((cargo[id] || 0) > grown ? 1.5 : 1) - (c.rare ? c.seedCost * .5 : c.seedCost);
       if (c.enriches) val += 4;
       const score = val / Math.max(c.growMin / 60, gapH);
       if (!best || score > best.score) best = { id, score };
@@ -1390,10 +1638,10 @@ function simulate(days = 3, opts = {}) {
       botSession(S, gap);
     }
     advance(S, day0 + (d + 1) * DAY);
-    const st = S.stats, inc = (st.coinsOrders - prev.coinsOrders) + (st.coinsMarket - prev.coinsMarket);
+    const st = S.stats, fromBarge = (st.coinsBarge || 0) - (prev.coinsBarge || 0), inc = (st.coinsOrders - prev.coinsOrders) + (st.coinsMarket - prev.coinsMarket) + fromBarge;
     rows.push({
       day: d + 1, level: level(S), tier: TIER_NAME[tier(S)],
-      income: inc, fromOrders: st.coinsOrders - prev.coinsOrders, fromMarket: st.coinsMarket - prev.coinsMarket,
+      income: inc, fromOrders: st.coinsOrders - prev.coinsOrders, fromMarket: st.coinsMarket - prev.coinsMarket, fromBarge,
       spent: st.coinsSpent - prev.coinsSpent, coinsEnd: S.coins,
       renown: S.renown - prevRenown,
       filled: st.ordersFilled - prev.ordersFilled, expired: st.ordersExpired - prev.ordersExpired, dismissed: st.ordersDismissed - prev.ordersDismissed,
@@ -1405,9 +1653,9 @@ function simulate(days = 3, opts = {}) {
     });
     prev = JSON.parse(JSON.stringify(st)); prevRenown = S.renown;
   }
-  const totalInc = S.stats.coinsOrders + S.stats.coinsMarket;
+  const totalInc = S.stats.coinsOrders + S.stats.coinsMarket + (S.stats.coinsBarge || 0);
   const byCrop = Object.entries(S.stats.incomeByCrop).sort((a, b) => b[1] - a[1]).map(([id, v]) => `${id} ${Math.round(100 * v / totalInc)}%`);
-  const report = { expired: S._expLog, rows, planted: S.stats.planted, incomeByCrop: byCrop, tiers: S.stats.tierCounts, plots: S.plots, final: { coins: S.coins, renown: S.renown, level: level(S) } };
+  const report = { regulars: S.regulars, voyages: S.barge ? [S.barge.voyages, S.barge.full] : null, keepsakes: S.keepsakes, oil: S.stats.oil || 0, expired: S._expLog, rows, planted: S.stats.planted, incomeByCrop: byCrop, tiers: S.stats.tierCounts, plots: S.plots, final: { coins: S.coins, renown: S.renown, level: level(S) } };
   EVENTS = quietEvents;
   if (typeof console !== 'undefined' && !opts.silent) { console.table(rows); console.log('Income by crop:', byCrop.join(', ')); console.log('Planted:', S.stats.planted, 'Yield tiers 1x/1.5x/2x:', S.stats.tierCounts); }
   return report;
@@ -1473,6 +1721,11 @@ const GLOSSARY = {
   'kal.': 'Kalendae, the Kalends: the 1st of the month',
   'non.': 'Nonae, the Nones: the 5th (or 7th in March, May, July and October)',
   'id.': 'Idus, the Ides: the 13th (or 15th in March, May, July and October)',
+  oleum: 'olive oil',
+  amphora: 'a two-handled clay jar for oil, wine or fish sauce',
+  amphorae: 'two-handled clay jars for oil, wine or fish sauce',
+  trapetum: 'an olive mill: two stones turning in a round basin',
+  hospes: 'guest-friend: someone your house is bound to feed, and theirs you',
   saturnalia: 'Saturn\'s festival in December: gifts, feasting and topsy-turvy fun',
   floralia: 'festival of Flora, goddess of flowers, in late April',
   cerealia: 'festival of Ceres, goddess of grain, in April',
@@ -1640,6 +1893,7 @@ const RUX = (typeof document === 'undefined') ? null : (function RomanUX() {
     const settings = () => { const g = gfxBtn(); return `
       <div class="tset"><b>Settings</b>
       ${g ? `<button class="btn ghost tbtn" data-title="gfx">${/simple/i.test(g.textContent) ? 'Graphics: 3D' : 'Graphics: Simple'}</button>` : ''}
+      ${window.SND ? `<button class="btn ghost tbtn" data-title="snd">${SND.on ? 'Sound: On' : 'Sound: Off'}</button>` : ''}
       <button class="btn ghost tbtn" data-title="back">Back</button></div>`; };
     const confirmNew = () => `<div class="tset"><b>Start a new farm?</b><span>Your current farm, coins and story will be lost.</span>
       <button class="btn tbtn" data-title="newyes">Yes, start over</button><button class="btn ghost tbtn" data-title="back">Keep my farm</button></div>`;
@@ -1658,6 +1912,7 @@ const RUX = (typeof document === 'undefined') ? null : (function RomanUX() {
       else if (a === 'help') { close(); if (V) V.act('help', {}); }
       else if (a === 'settings') nav.innerHTML = settings();
       else if (a === 'gfx') { const g = gfxBtn(); if (g) g.click(); nav.innerHTML = settings(); }
+      else if (a === 'snd') { SND.toggle(); nav.innerHTML = settings(); }
       else if (a === 'back') nav.innerHTML = menu();
       else if (a === 'new') nav.innerHTML = confirmNew();
       else if (a === 'newyes') { if (V) V.act('dbg-reset', {}); try { sessionStorage.setItem('venafrum.skipTitle', '1'); } catch (e) {} location.reload(); }
@@ -1732,10 +1987,25 @@ if (typeof document !== 'undefined') (function UI() {
   const $ = s => document.querySelector(s);
   let S, MULT = 1, view = null, dbgOpen = false, lastReal = Date.now(), lastSave = 0, simOut = '';
 
+  // What changed while the player was gone. snap() before time passes, awayNote() after.
+  let away = null;
+  const snap = () => ({ at: S.now, ripe: ripeKeys(S).length, orders: S.slots.filter(s => s.order).length, oil: S.stats.oil || 0, voyages: S.barge ? S.barge.voyages : 0 });
+  function awayNote(b) {
+    if (S.tutorial < TUT.length || S.now - b.at < 3 * HOUR || !RUX) return;
+    const L = [], ripe = ripeKeys(S).length, here = S.slots.filter(s => s.order), oil = (S.stats.oil || 0) - b.oil, num = n => ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'][n] || String(n);
+    if (ripe) L.push(`${num(ripe)} bed${ripe > 1 ? 's are' : ' is'} ripe.${storeUsed(S) >= storeCap(S) ? ' The horreum is full, so sell first.' : ''}`);
+    if (here.length > b.orders) { const o = here[here.length - 1].order; L.push(`${num(here.length)} at the gate. ${o.name || CONFIG.visitors.types[o.visitor].name} is leaning on your fence.`); }
+    if (oil) L.push(`The press filled ${oil === 1 ? 'an amphora' : oil + ' amphorae'} of oil.`);
+    if (S.barge && S.barge.voyages > b.voyages) L.push(`Nonius came back from Rome with ${S.barge.last.pay} as.`);
+    if (level(S) >= 2) L.push(`The macellum wants ${prices(S).today.map(id => ITEMS[id].name.toLowerCase()).join(' and ')} today.`);
+    if (L.length < 2) return;
+    RUX.scroll({ title: `While you were away, ${Math.round((S.now - b.at) / HOUR)}h`, lines: L, button: 'To work' });
+  }
+
   function load() {
     try {
       const raw = localStorage.getItem(CONFIG.saveKey);
-      if (raw) { const s = migrate(JSON.parse(raw)); S = s; ensureTiles(S); advance(S, S.now + Math.max(0, Date.now() - S.savedReal)); return; }
+      if (raw) { const s = migrate(JSON.parse(raw)); S = s; ensureTiles(S); const b = snap(); advance(S, S.now + Math.max(0, Date.now() - S.savedReal)); away = b; return; }
     } catch (e) { console.warn('Save could not be read, starting fresh.', e); }
     S = newGame((Math.random() * 2 ** 31) | 0, Date.now());
   }
@@ -1760,7 +2030,7 @@ if (typeof document !== 'undefined') (function UI() {
         <button class="btn alt place ${S.tutorial === 6 ? 'hint' : ''}" data-act="store" title="Horreum">${ART.store}<span>Horreum</span></button>
         <button class="btn ghost place" data-act="shrine" title="Lararium">${ART.lararium}<span>Lararium</span></button>
       </nav>
-      <div class="brand"><h1><span class="lat" data-w="venafrum" role="button" tabindex="0">VENAFRVM</span></h1><span class="tier"><span class="tclock"><span class="rname">${TIER_NAME[tier(S)]} · </span>${clock}${MULT > 1 ? ' · ' + MULT + 'x' : ''} </span>${RUX.dateHTML(S.now)}${RUX.weatherHTML()}${fav}</span></div>
+      <div class="brand"><h1><span class="lat" data-w="venafrum" role="button" tabindex="0">VENAFRVM</span></h1><span class="tier"><span class="tclock"><span class="rname">${TIER_NAME[tier(S)]} · </span>${clock}${MULT > 1 ? ' · ' + MULT + 'x' : ''} </span>${RUX.dateHTML(S.now)}${RUX.weatherHTML()}${window.SND ? `<button class="sndbtn" data-act="mute" aria-label="${SND.on ? 'Mute' : 'Turn sound on'}" title="${SND.on ? 'Mute' : 'Turn sound on'}">${SND.on ? '🔊' : '🔇'}</button>` : ''}${fav}</span></div>
       <div class="ledger">
         <div class="stat" title="Bronze"><small>Bronze</small><b>${coin(S.coins)}</b></div>
         <div class="stat" title="Renown ${toRoman(lv)}"><small>Renown ${toRoman(lv)}</small><b><span class="ico rn">${toRoman(lv)}</span>${S.renown}${sp.hi ? '<span class="of">/' + sp.hi + '</span>' : ''}</b><div class="meter"><i style="width:${pct}%"></i></div></div>
@@ -1797,6 +2067,8 @@ if (typeof document !== 'undefined') (function UI() {
     const nextPlots = new Set(CONFIG.plots.filter(p => canBuyPlot(S, p.id)).map(p => p.id));
     const labelled = new Set();
     for (let y = 0; y < G.h; y++) for (let x = 0; x < G.w; x++) {
+      const dock = x === G.riverX && CONFIG.scenery.find(e => e.river && e.x === x && e.y === y);
+      if (dock && S.barge) { html.push(`<div class="cell yard" data-act="${dock.act}" role="button" title="${dock.name}"><span class="art">${S.barge.state === 'docked' ? ART.landing : '🌊'}</span>${dock.name}</div>`); continue; }
       if (x === G.riverX) {
         const bridge = y === G.bridgeY && S.plots.includes('grant');
         html.push(`<div class="cell river ${bridge ? 'bridge' : ''}" title="${bridge ? 'Footbridge' : 'Volturnus river'}"></div>`); continue;
@@ -1841,6 +2113,18 @@ if (typeof document !== 'undefined') (function UI() {
       html.push(`<div class="${cls.join(' ')}" data-act="tile" data-key="${k}" role="button" aria-label="Tile ${x},${y}">${inner}</div>`);
     }
     $('#field').innerHTML = html.join('');
+    renderHands();
+  }
+  // harvest every ripe bed, or put the same crops back, in one tap
+  let handsHTML = null;
+  function renderHands() {
+    let h = '';
+    if (S.tutorial >= TUT.length) {
+      const ripe = ripeKeys(S).length, plan = replantPlan(S);
+      if (ripe > 1) h += `<button class="btn alt" data-act="harvestall">${ART.store} Harvest ${ripe}</button>`;
+      if (plan.keys.length > 1) h += `<button class="btn" data-act="replantall" title="Puts each bed's last crop back">${ART.sprout} Replant ${plan.keys.length}${plan.cost ? ' ' + coin(plan.cost) : ''}</button>`;
+    }
+    if (h !== handsHTML) $('#hands').innerHTML = handsHTML = h;
   }
   function pbar(S, k, t, cls) {
     const B = CONFIG.barMax, T = CONFIG.thresholds, N = CONFIG.ticksPerCrop;
@@ -1865,7 +2149,7 @@ if (typeof document !== 'undefined') (function UI() {
       const lines = o.lines.map(l => { const have = S.inv[l.id] || 0, okk = have >= l.qty; if (!okk) all = false; return `<li class="${okk ? 'ok' : 'no'}"><span>${art(l.id)} ${esc(ITEMS[l.id].name)}</span><span>${Math.min(have, l.qty)}/${l.qty}</span></li>`; }).join('');
       const ex = Object.entries(o.extras || {}).map(([id, n]) => `${art(id)}${n > 1 ? '×' + n : ''}`).join(' ');
       return `<div class="tablet${o.story ? ' story sealed' : ''}${o.augur ? ' story augur' : ''}"><div class="wax">
-        <div class="who"><span class="av">${ART[o.visitor]}</span><div><b>${esc(o.name || V.name)}</b><small>${esc(o.title || V.title)}</small></div></div>
+        <div class="who"><span class="av">${ART[o.visitor]}</span>${CONFIG.regulars.gifts[o.visitor] && (!o.name || o.name === V.name) ? `<button class="pbtn" data-act="hut" data-tab="people" title="Your regulars">` : '<div>'}<b>${esc(o.name || V.name)}${CONFIG.regulars.gifts[o.visitor] && (!o.name || o.name === V.name) ? pips(o.visitor) : ''}</b><small>${esc(o.title || V.title)}</small>${CONFIG.regulars.gifts[o.visitor] && (!o.name || o.name === V.name) ? '</button>' : '</div>'}</div>
         <div class="say">“${esc(o.say)}”</div>
         <ul>${lines}</ul>
         <div class="rew">${coin(o.coins)} · ${ART.renown} +${o.renown} ${ex}</div>
@@ -1877,6 +2161,8 @@ if (typeof document !== 'undefined') (function UI() {
     $('#slots').innerHTML = html.join('');
   }
 
+  const pips = vid => { const t = regularTier(S, vid); return `<span class="pips" aria-label="regular, ${t} of 3">${'◆'.repeat(t)}<span class="off">${'◇'.repeat(3 - t)}</span></span>`; };
+
   /* ----- sheets ----- */
   function openView(v) { view = v; $('#sheet').classList.remove('hidden'); renderSheet(); renderField(); }
   function closeView() { view = null; $('#sheet').classList.add('hidden'); renderField(); }
@@ -1885,7 +2171,7 @@ if (typeof document !== 'undefined') (function UI() {
     const body = $('#sheetBody');
     const scroll = $('#sheetInner').scrollTop;
     $('#sheetInner').dataset.mode = view.mode;
-    body.innerHTML = view.mode === 'tile' ? tileSheet(view.key) : view.mode === 'forum' ? forumSheet() : view.mode === 'store' ? storeSheet() : view.mode === 'plot' ? plotSheet(view.id) : view.mode === 'shrine' ? shrineSheet() : helpSheet();
+    body.innerHTML = view.mode === 'tile' ? tileSheet(view.key) : view.mode === 'forum' ? forumSheet() : view.mode === 'store' ? storeSheet() : view.mode === 'plot' ? plotSheet(view.id) : view.mode === 'shrine' ? shrineSheet() : view.mode === 'hut' ? hutSheet() : view.mode === 'landing' ? landingSheet() : view.mode === 'settings' ? settingsSheet() : helpSheet();
     $('#sheetInner').scrollTop = scroll;
   }
   function condLines(k) {
@@ -1999,8 +2285,8 @@ if (typeof document !== 'undefined') (function UI() {
     const tab = view.tab || 'goods', M = S.market;
     let h = `<h3>${ART.forum} The Forum</h3><div class="muted">New offers in ${fmt(M.nextRotate - S.now)} · ${M.rerolls} free reroll${M.rerolls === 1 ? '' : 's'} today</div>
       <div class="seg">${[['goods', 'Macellum'], ['seeds', 'Seed stall'], ['build', 'Builders']].map(([id, n]) => `<button class="${tab === id ? 'on' : ''}" data-act="ftab" data-tab="${id}">${n}</button>`).join('')}</div>`;
-    const offer = (o, i, stall) => `<button class="item ${o.stock ? '' : 'dis'}" data-act="buyoffer" data-stall="${stall}" data-i="${i}" ${o.stock && S.coins >= o.price ? '' : 'disabled'}>
-      <span class="ic">${art(o.id)}</span><span class="mid"><b>${o.qty > 1 ? o.qty + ' × ' : ''}${esc(ITEMS[o.id].name)}</b><small>${o.note === 'prize' ? 'A rare prize!' : o.note === 'rare' ? 'Rare stock' : o.note === 'bundle' ? 'Bundle, 20% off' : o.note === 'deal' ? 'Good deal' : 'Fresh stock'} · ${o.stock} left</small></span><span class="end">${coin(o.price)}</span></button>`;
+    const offer = (o, i, stall) => `<button class="item ${o.stock ? '' : 'dis'}" data-act="buyoffer" data-stall="${stall}" data-i="${i}" ${o.stock && S.coins >= (stall === 'goods' ? offerPrice(S, o) : o.price) ? '' : 'disabled'}>
+      <span class="ic">${art(o.id)}</span><span class="mid"><b>${o.qty > 1 ? o.qty + ' × ' : ''}${esc(ITEMS[o.id].name)}</b><small>${o.note === 'prize' ? 'A rare prize!' : o.note === 'rare' ? 'Rare stock' : o.note === 'bundle' ? 'Bundle, 20% off' : o.note === 'deal' ? 'Good deal' : 'Fresh stock'} · ${o.stock} left</small></span><span class="end">${coin(stall === 'goods' ? offerPrice(S, o) : o.price)}</span></button>`;
     if (tab === 'seeds') {
       h += `<div class="sec"><h4>Today's deals</h4><div class="list">${M.seeds.map((o, i) => offer(o, i, 'seeds')).join('')}</div></div>`;
       h += `<div class="sec"><h4>Everyday seeds</h4><div class="list">`;
@@ -2014,13 +2300,13 @@ if (typeof document !== 'undefined') (function UI() {
     } else if (tab === 'goods') {
       const goods = Object.entries(S.inv).filter(([id, q]) => ITEMS[id] && ITEMS[id].storable && ITEMS[id].kind !== 'omen' && q > 0);
       const need = orderNeeds(S);
-      h += `<div class="sec"><h4>Sell your harvest</h4><p class="muted" style="font-size:13px;margin:0 0 6px">The macellum pays base price. Visitors at your gate always pay more.</p>`;
+      h += `<div class="sec"><h4>Sell your harvest</h4>${demandNote()}<p class="muted" style="font-size:13px;margin:0 0 6px">Each one you sell lowers that price for a few hours. Visitors at your gate still pay more.</p>`;
       if (!goods.length) h += '<p class="muted">Nothing to sell yet.</p></div>';
       else h += `<div class="sellTable"><div class="sellHead"><span></span><span></span><span>1</span><span>Half</span><span>All</span></div>${goods.map(([id, q]) => {
-        const it = ITEMS[id], half = Math.floor(q / 2);
-        const note = [need[id] ? 'a visitor wants ' + need[id] : '', it.kind === 'wildlife' ? 'wanted by ' + wantedBy(id) : ''].filter(Boolean).join(' · ');
-        const sb = (n, cls) => `<button class="btn sm ${cls}" data-act="sell" data-id="${id}" data-n="${n}" ${n > 0 ? '' : 'disabled'} aria-label="Sell ${n} ${esc(it.name)}">${n > 0 ? coin(n * it.value) : '–'}</button>`;
-        return `<div class="sellRow"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(it.name)} <span class="q">× ${q}</span></b>${note ? `<small>${note}</small>` : ''}</span>${sb(1, 'ghost' + (S.tutorial === 4 ? ' hint' : ''))}${sb(half, 'ghost')}${sb(q, '')}</div>`;
+        const it = ITEMS[id], half = Math.floor(q / 2), hot = CROPS[id] && inDemand(S, id), glut = prices(S).glut[id] || 0;
+        const note = [hot ? '<span class="up">▲ in demand</span>' : glut >= .1 ? `<span class="down">▼ ${Math.round(glut * 100)}% off</span>` : '', need[id] ? 'a visitor wants ' + need[id] : '', it.kind === 'wildlife' ? 'wanted by ' + wantedBy(id) : ''].filter(Boolean).join(' · ');
+        const sb = (n, cls) => `<button class="btn sm ${cls}" data-act="sell" data-id="${id}" data-n="${n}" ${n > 0 ? '' : 'disabled'} aria-label="Sell ${n} ${esc(it.name)}">${n > 0 ? coin(saleValue(S, id, n)) : '–'}</button>`;
+        return `<div class="sellRow ${hot ? 'hot' : ''}"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(it.name)} <span class="q">× ${q}</span></b>${note ? `<small>${note}</small>` : ''}</span>${sb(1, 'ghost' + (S.tutorial === 4 ? ' hint' : ''))}${sb(half, 'ghost')}${sb(q, '')}</div>`;
       }).join('')}</div></div>`;
       h += `<div class="sec"><h4>Buy goods for orders</h4><div class="list">${M.goods.map((o, i) => offer(o, i, 'goods')).join('')}</div></div>`;
     } else {
@@ -2033,6 +2319,68 @@ if (typeof document !== 'undefined') (function UI() {
     }
     return h;
   }
+  function demandNote() {
+    if (level(S) < 1) return '';
+    const M = prices(S), names = L => L.map(id => `${ART[id]} ${ITEMS[id].name.toLowerCase()}`).join(' and ');
+    return `<div class="demand">Wanted today: <b>${names(M.today) || 'nothing much'}</b>, half again the usual price.
+      <small>${perk(S, 'trader') ? `Marcus says tomorrow it will be ${names(M.next) || 'slow'}.` : `Marcus knows what sells tomorrow. He tells his regulars. (${servedBy(S, 'trader')} of ${CONFIG.regulars.tiers[0]} orders)`}</small></div>`;
+  }
+  /* ----- the hut: regulars, keepsakes, how to farm ----- */
+  function hutSheet() {
+    const tab = view.tab || 'people', T = CONFIG.regulars.tiers;
+    let h = `<h3>${ART.hut} The hut</h3><div class="seg">${[['people', 'Regulars'], ['things', 'Keepsakes'], ['help', 'How to farm']].map(([id, n]) => `<button class="${tab === id ? 'on' : ''}" data-act="ftab" data-tab="${id}">${n}</button>`).join('')}</div>`;
+    if (tab === 'help') return h + helpBody();
+    if (tab === 'things') {
+      h += `<p class="muted" style="font-size:13px;margin:0 0 8px">Nonius brings these from Rome. He sells them to people who fill his deck.</p><div class="list">`;
+      return h + CONFIG.keepsakes.map(k => keepRow(k)).join('') + '</div>';
+    }
+    h += `<p class="muted" style="font-size:13px;margin:0 0 8px">Serve the same people often and they start doing you favors.</p><div class="list">`;
+    for (const vid of Object.keys(CONFIG.regulars.gifts)) {
+      const V = CONFIG.visitors.types[vid], n = servedBy(S, vid), t = regularTier(S, vid), nextAt = T[t], from = t ? T[t - 1] : 0;
+      if (!n && level(S) < (V.minLevel || 1)) { h += `<div class="item dis"><span class="ic">❔</span><span class="mid"><b>Someone from up the hill</b><small>Comes at renown ${V.minLevel}</small></span></div>`; continue; }
+      const R = STORY_DATA.regulars[vid];
+      h += `<div class="item reg"><span class="ic">${ART[vid]}</span><span class="mid"><b>${V.name}${pips(vid)}</b><small>${esc(V.title)} · ${n} order${n === 1 ? '' : 's'} served</small>
+        <div class="meter"><i style="width:${nextAt ? 100 * (n - from) / (nextAt - from) : 100}%"></i></div>
+        <span class="perk ${t ? '' : 'off'}">${t ? '' : `At ${T[0]}: `}${esc(R.perk)}</span>
+        <small>${t >= 2 ? `Pays ${Math.round(CONFIG.regulars.pay[t] * 100)}% extra. ` : ''}${t === 3 ? 'Holds the other half of your tessera.' : t ? `At ${nextAt}: ${t === 1 ? 'pays 10% extra' : 'pays 20% extra, and a gift'}` : ''}</small></span></div>`;
+    }
+    return h + '</div>';
+  }
+  function keepRow(k) {
+    const own = hasKeepsake(S, k.id), full = S.barge ? S.barge.full : 0, open = full >= k.voyages;
+    return `<div class="item ${own || open ? '' : 'dis'}"><span class="ic">${k.icon}</span><span class="mid"><b>${esc(k.name)}</b><small>${esc(k.perk)}${own ? '' : open ? '' : ` Needs ${k.voyages} full cargo${k.voyages > 1 ? 'es' : ''}, you have ${full}.`}</small></span>${own ? '<span class="end up">In the yard</span>' : open ? `<button class="btn sm" data-act="keepsake" data-id="${k.id}" ${S.coins >= k.cost ? '' : 'disabled'}>${coin(k.cost)}</button>` : `<span class="end">${coin(k.cost)}</span>`}</div>`;
+  }
+  /* ----- the landing: Nonius and his barge ----- */
+  function landingSheet() {
+    const B = S.barge, need = orderNeeds(S);
+    if (!B) return `<h3>${ART.landing} The landing</h3><p>Reeds and mud. A bargeman might tie up here once you have renown ${CONFIG.barge.level}.</p>`;
+    let h = `<h3>${ART.landing} The landing</h3>`;
+    if (B.state === 'away') h += `<div class="hero"><div class="big">Back in ${fmt(B.until - S.now)}</div><p class="muted" style="margin:6px 0 0">Nonius is on the water with ${B.lines.filter(l => l.have).map(l => `${l.have} ${ITEMS[l.id].name.toLowerCase()}`).join(', ')}. ${cargoFull(S) ? 'A full deck.' : 'Not a full deck.'}</p></div>`;
+    else {
+      const full = cargoFull(S), can = B.lines.some(l => l.have < l.need && S.inv[l.id] > 0), all = B.lines.reduce((a, l) => a + l.need * ITEMS[l.id].value, 0);
+      h += `<div class="muted">Sails in ${fmt(B.until - S.now)}, full or not. Loaded goods leave your horreum.</div><p style="font-style:italic;margin:8px 0">“${esc(STORY.bargeSay(S))}”</p><div class="list cargo">`;
+      h += B.lines.map((l, i) => { const q = Math.min(l.need - l.have, S.inv[l.id] || 0), done = l.have >= l.need;
+        return `<div class="item ${done ? 'done' : ''}"><span class="ic">${art(l.id)}</span><span class="mid"><b>${esc(ITEMS[l.id].name)} ${l.have}/${l.need}</b><small>${done ? 'Loaded' : `you have ${S.inv[l.id] || 0}${need[l.id] ? ', a visitor wants ' + need[l.id] : ''}`}</small><div class="meter"><i style="width:${100 * l.have / l.need}%"></i></div></span>${done ? '<span class="end up">✓</span>' : `<button class="btn sm ghost" data-act="cargo" data-i="${i}" ${q ? '' : 'disabled'}>Load ${q || ''}</button>`}</div>`; }).join('');
+      h += `</div><p style="margin:10px 0">Full deck: <b>${coin(Math.round(all * CONFIG.barge.fullMult))}</b> and ${ART.renown} +${bargeRenown(S)}.${cargoAny(S) && !full ? ` As loaded now: ${coin(cargoPay(S, false))}.` : ''}</p>`;
+      h += full ? `<button class="btn alt cta" data-act="sail">Send him off</button>` : `<button class="btn cta" data-act="cargo" data-i="all" ${can ? '' : 'disabled'}>Load everything on the list</button>`;
+    }
+    h += `<div class="sec"><h4>From Rome</h4><div class="list">${CONFIG.keepsakes.filter(k => !hasKeepsake(S, k.id)).slice(0, 2).map(keepRow).join('') || '<p class="muted">You own everything he sells. He is upset about it.</p>'}</div></div>`;
+    return h + `<p class="muted" style="font-size:13px">${B.full} full cargo${B.full === 1 ? '' : 'es'} of ${B.voyages} sent.${B.last ? ` Last trip paid ${B.last.pay}.` : ''}</p>`;
+  }
+  function settingsSheet() {
+    const g = SND.vol, sl = (id, name) => `<label class="slide"><span>${name}</span><input type="range" min="0" max="100" step="5" value="${Math.round(g[id] * 100)}" data-vol="${id}"><span>${Math.round(g[id] * 100)}%</span></label>`;
+    return `<h3>Sound</h3><button class="btn ${SND.on ? 'ghost' : 'alt'}" data-act="mute">${SND.on ? '🔊 Sound is on' : '🔇 Sound is off'}</button>
+      <div class="sec">${sl('music', 'Music')}${sl('sfx', 'Sounds')}${sl('amb', 'Nature')}</div>
+      <p class="muted" style="font-size:13px">The tune that comes back now and then is after the Seikilos epitaph, the oldest complete song we have. On an iPhone, the silent switch mutes the game too.</p>`;
+  }
+  function pressBlock() {
+    const C = CONFIG.press, P = S.press, room = pressRoom(S);
+    if (level(S) < C.level) return '';
+    let r;
+    if (!P) r = `<div class="item"><span class="ic">${ART.press}</span><span class="mid"><b>Build a trapetum</b><small>Turns ${C.olivesPerJar} olives into 1 amphora of oil, worth ${ITEMS.oil.value}. Cato lists thirteen hands for an olive farm. You have two.</small></span><button class="btn sm" data-act="buypress" ${S.coins >= C.cost ? '' : 'disabled'}>${coin(C.cost)}</button></div>`;
+    else r = `<div class="item"><span class="ic">${ART.press}</span><span class="mid"><b>${P.jars ? `Pressing, ${P.jars} to go` : 'The press is idle'}</b><small>${P.jars ? `Next amphora in ${fmt(P.nextAt - S.now)}.` : `${C.olivesPerJar} olives and ${C.hoursPerJar}h make one amphora.`} You have ${S.inv.olive || 0} olives.</small></span><button class="btn sm" data-act="press" data-n="${room}" ${room ? '' : 'disabled'}>Press ${room ? room * C.olivesPerJar : ''} ${ART.olive}</button></div>`;
+    return `<div class="sec"><h4>Olive press</h4>${r}</div>`;
+  }
   function storeSheet() {
     const goods = Object.entries(S.inv).filter(([id, q]) => ITEMS[id] && ITEMS[id].storable && q > 0);
     const other = Object.entries(S.inv).filter(([id, q]) => ITEMS[id] && !ITEMS[id].storable && id !== 'bucket' && q > 0);
@@ -2040,12 +2388,13 @@ if (typeof document !== 'undefined') (function UI() {
     const need = orderNeeds(S), u = CONFIG.storehouse.upgrades[S.storeLvl];
     let h = `<h3>${ART.store} Horreum</h3><div class="muted">${storeUsed(S)} of ${storeCap(S)} spaces used. A harvest can overfill it once, then you must make room by delivering or selling at the Forum.</div>`;
     h += `<div class="sec"><div class="item"><span class="ic">🔨</span><span class="mid"><b>Enlarge the horreum</b><small>${u ? `Room for ${u.add} more goods and one more water jar` : 'Fully built'}</small></span>${u ? `<button class="btn sm" data-act="upgrade" ${S.coins >= u.cost ? '' : 'disabled'}>Build for ${coin(u.cost)}</button>` : ''}</div></div>`;
+    h += pressBlock();
     h += `<div class="sec"><h4>${ART.bucket} Water jars</h4><div class="item"><span class="ic">${ART.bucket}</span><span class="mid"><b>${jn} of ${jc} full</b><small>${jn >= jc ? 'All full.' : 'Next one is carried up from the river in ' + fmt(Math.max(0, S.jarAt - S.now)) + '.'} Each jar wets a dry tile for 4h. ${hasWell ? 'Your well refills a jar every ' + CONFIG.jars.wellRefillHours + 'h.' : 'A jar refills every ' + CONFIG.jars.refillHours + 'h; a well speeds this to ' + CONFIG.jars.wellRefillHours + 'h.'}</small></span></div></div>`;
     h += `<div class="sec"><h4>Goods</h4><div class="list">${goods.map(([id, q]) => {
       const it = ITEMS[id];
-      return `<div class="item"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(it.name)} × ${q}</b><small>Worth ${it.value} each${need[id] ? ' · a visitor wants ' + need[id] : ''}${it.kind === 'wildlife' ? ' · wanted by ' + wantedBy(id) : ''}</small></span>${it.kind === 'omen' ? `<button class="btn alt sm" data-act="shrine">Offer</button>` : ''}</div>`;
+      return `<div class="item"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(it.name)} × ${q}</b><small>Worth ${Math.round(unitPrice(S, id))} each${need[id] ? ' · a visitor wants ' + need[id] : ''}${it.kind === 'wildlife' ? ' · wanted by ' + wantedBy(id) : ''}</small></span>${it.kind === 'omen' ? `<button class="btn alt sm" data-act="shrine">Offer</button>` : ''}</div>`;
     }).join('') || '<p class="muted">Empty. Time to harvest!</p>'}</div>
-    <button class="btn ghost sm" data-act="forum" style="margin-top:8px">${ART.forum} Sell at the Forum</button></div>`;
+    <button class="btn ghost sm" data-act="forum" style="margin-top:8px">${ART.forum} Sell at the Forum</button>${S.barge ? ` <button class="btn ghost sm" data-act="landing" style="margin-top:8px">${ART.landing} Go to the landing</button>` : ''}</div>`;
     h += `<div class="sec"><h4>Seeds and tools</h4><div class="list">${other.map(([id, q]) => `<div class="item"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(ITEMS[id].name)}</b></span><span class="end">× ${q}</span></div>`).join('') || '<p class="muted">None.</p>'}</div></div>`;
     return h;
   }
@@ -2053,7 +2402,7 @@ if (typeof document !== 'undefined') (function UI() {
   function shrineSheet() {
     const omens = Object.keys(CONFIG.omens).filter(id => S.inv[id] > 0);
     return `<h3>${ART.lararium} Lararium</h3><div class="muted">The household shrine of your lares</div>
-      <div class="sec">Stored blessing: <b>${fmt(S.shrine)}</b> of ${CONFIG.shrine.capHours}h. It refills ${CONFIG.shrine.rechargeHoursPerDay}h a day, plus ${CONFIG.shrine.perOrderMinutes} minutes for every visitor you serve. Tap a growing crop to spend it.</div>
+      <div class="sec">Stored blessing: <b>${fmt(S.shrine)}</b> of ${CONFIG.shrine.capHours}h. It refills ${shrineRate(S)}h a day, plus ${CONFIG.shrine.perOrderMinutes} minutes for every visitor you serve. Tap a growing crop to spend it.</div>
       <div class="sec"><h4>Offer an omen</h4>${omens.length ? '<div class="list">' + omens.map(id => `<div class="item"><span class="ic">${art(id)}</span><span class="mid"><b>${esc(ITEMS[id].name)} × ${S.inv[id]}</b><small>${esc(ITEMS[id].lore)}</small></span><button class="btn alt sm" data-act="offer" data-id="${id}">Offer</button></div>`).join('') + '</div>' : '<p class="muted">No omens yet. Owls, woodpeckers and bee swarms turn up rarely at harvest.</p>'}
       <p class="muted" style="font-size:13px">An offering brings a favorable hour: +25% points on every tile.</p></div>`;
   }
@@ -2065,13 +2414,18 @@ if (typeof document !== 'undefined') (function UI() {
     else h += `<button class="btn" data-act="buyplot" data-id="${p.id}" ${S.coins >= p.cost ? '' : 'disabled'}>Buy for ${coin(p.cost)}</button>`;
     return h + '</div>';
   }
-  function helpSheet() {
-    return `<h3>How to farm in Venafrum</h3>
+  function helpSheet() { return '<h3>How to farm in Venafrum</h3>' + helpBody(); }
+  function helpBody() {
+    return `
     <div class="sec"><h4>Growth points</h4>Every crop grows in 30 ticks. Each tick earns points, more on a good tile. Reach the marks on the bar for a 1.5x or 2x harvest.</div>
     <div class="sec"><h4>Conditions</h4>Trees shade the tiles north, east and west of them (south stays sunny). Tiles by the river or a well are wet. Water jars wet any other tile for 4h; they refill from the river on their own. Harvested beans leave rich soil around them. Each crop likes sun or shade, and water or dry ground.</div>
     <div class="sec"><h4>Neighbors</h4>Poppies bring bees (+20% to each neighbor). Cucumbers climb trees. Garlic wards off every penalty on its neighbors. Bonuses add up to +150% at most.</div>
     <div class="sec"><h4>Wildlife</h4>Harvests sometimes turn up creatures: worms and snails in wet or leafy beds, bees and cicadas in flowers and herbs, sparrows and lizards in trees and vines. Visitors who care about a creature you hold will ask for it: the healer for snails, worms and lizards, the garland maker for bees, the temple for all of them.</div>
     <div class="sec"><h4>Visitors and the Forum</h4>Most visitors wait at the gate until you serve them or send them away. A few are in a hurry (⏳). Visitors pay more than the stalls and give renown. Renown unlocks crops, land and the governor's favor. The Forum's deals change every 4 hours.</div>
+    <div class="sec"><h4>Prices</h4>Two crops a day are in demand and sell for half again as much. Every unit you sell lowers that crop's price for a few hours, so mix your fields.</div>
+    <div class="sec"><h4>Many hands</h4>Tap a ripe bed to harvest it. Harvest takes every ripe bed at once, and Replant puts each bed's last crop back.</div>
+    <div class="sec"><h4>Regulars</h4>Every order you fill counts with that visitor. After 3 they do you a standing favor, after 8 and 18 they pay more. See them all in the hut.</div>
+    <div class="sec"><h4>Oil and the barge</h4>At renown 5 you can build an olive press at the horreum, and a bargeman ties up at the landing. Fill his list and Rome pays double. Full cargoes also open the keepsakes he sells.</div>
     <div class="sec"><h4>The lararium</h4>Your household shrine stores up to 6 hours of growth to give to any crop. It refills slowly, and faster with every order you fill. Omens offered there bring a favorable hour.</div>`;
   }
 
@@ -2096,10 +2450,29 @@ if (typeof document !== 'undefined') (function UI() {
   }
 
   /* ----- actions ----- */
-  function result(r) { if (r && !r.ok && r.msg) emit(r.msg); }
+  function result(r) { acted = r; if (r && !r.ok && r.msg) emit(r.msg); }
+  const sfx = id => { if (id && window.SND) SND.play(id); };
+  const harvestFx = r => { result(r); return !r.ok ? 'fail' : r.omen ? 'omen' : 'harvest' + r.tier; };
+  // one sound per action; anything that comes back not ok gets the wooden knock
+  const FX = { plant: 'plant', harvest: '', harvestall: 'harvest2', replantall: 'plant', bucket: 'water', fill: 'seal', sell: 'coin', buyseed: 'coin', buyoffer: 'coin', buyplot: 'build', upgrade: 'build', buywell: 'build', buypress: 'build', press: 'stone', cargo: 'crate', sail: 'horn', keepsake: 'build', placewell: 'build', liftwell: 'plant', skip: 'shrine', offer: 'omen', uproot: 'plant', dismiss: 'tap', reroll: 'paper' };
+  const OPENS = new Set(['tile', 'forum', 'store', 'shrine', 'hut', 'landing', 'help', 'plot', 'settings', 'ftab', 'info', 'close', 'sheet-bg']);
+  let acted = null;
   function act(a, d) {
+    acted = null;
+    if (OPENS.has(a)) sfx(a === 'tile' && S.tiles[d.key] && S.tiles[d.key].ticks >= CONFIG.ticksPerCrop ? '' : 'tap');
     switch (a) {
-      case 'tile': openView({ mode: 'tile', key: d.key }); break;
+      case 'harvestall': result(harvestAll(S)); break;
+      case 'replantall': result(replantAll(S)); break;
+      case 'hut': openView({ mode: 'hut', tab: d.tab }); break;
+      case 'landing': openView({ mode: 'landing' }); break;
+      case 'settings': openView({ mode: 'settings' }); break;
+      case 'mute': SND.toggle(); break;
+      case 'buypress': result(buildPress(S)); break;
+      case 'press': result(loadPress(S, +d.n)); break;
+      case 'cargo': result(loadBarge(S, d.i === 'all' ? null : +d.i)); break;
+      case 'sail': result(sendBarge(S)); break;
+      case 'keepsake': result(buyKeepsake(S, d.id)); break;
+      case 'tile': if (S.tutorial >= TUT.length && S.tiles[d.key] && S.tiles[d.key].crop && S.tiles[d.key].ticks >= CONFIG.ticksPerCrop) { sfx(harvestFx(harvest(S, d.key))); break; } openView({ mode: 'tile', key: d.key }); break;
       case 'plot': openView({ mode: 'plot', id: d.id }); break;
       case 'close': case 'sheet-bg': closeView(); break;
       case 'forum': openView({ mode: 'forum', tab: 'goods' }); break;
@@ -2137,8 +2510,10 @@ if (typeof document !== 'undefined') (function UI() {
       case 'dbg-sim': simOut = simText(simulate(3)); break;
       case 'dbg-reset': try { localStorage.removeItem(CONFIG.saveKey); } catch (e) {} S = newGame((Math.random() * 2 ** 31) | 0, Date.now()); MULT = 1; closeView(); break;
     }
+    if (acted && !(a === 'tile')) { if (!acted.ok) sfx('fail'); else if (a === 'harvest') sfx(acted.omen ? 'omen' : 'harvest' + acted.tier); else sfx(FX[a]); }
     save(); renderAll();
   }
+  document.addEventListener('input', e => { const v = e.target.dataset && e.target.dataset.vol; if (!v) return; SND.setVol(v, e.target.value / 100); e.target.nextElementSibling.textContent = e.target.value + '%'; });
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
     if (!el || el.disabled) return;
@@ -2150,7 +2525,8 @@ if (typeof document !== 'undefined') (function UI() {
   function drainToasts() {
     const box = $('#toasts');
     for (const ev of EVENTS.splice(0)) {
-      if (ev.kind === 'proclaim' || ev.kind === 'good' && /^Renown \d+!/.test(ev.text)) { RUX.proclaim(ev.text); continue; }
+      if (ev.kind === 'proclaim' || ev.kind === 'good' && /^Renown \d+!/.test(ev.text)) { sfx('horn'); RUX.proclaim(ev.text); continue; }
+      if (/^Nonius is back/.test(ev.text)) sfx('coin');
       const el = document.createElement('div'); el.className = 'toast ' + ev.kind; el.textContent = ev.text; box.appendChild(el);
       setTimeout(() => el.remove(), ev.kind === 'omen' || ev.kind === 'good' && ev.text.length > 80 ? 6000 : 3200);
       while (box.children.length > 4) box.firstChild.remove();
@@ -2160,12 +2536,15 @@ if (typeof document !== 'undefined') (function UI() {
 
   load();
   renderAll();
+  if (away) { awayNote(away); away = null; }
+  let left = null;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) left = snap(); else if (left) { const b = left; left = null; advance(S, S.now + Math.max(0, Date.now() - lastReal) * MULT); lastReal = Date.now(); awayNote(b); renderAll(); } });
   setInterval(() => {
     const r = Date.now(), dt = (r - lastReal) * MULT; lastReal = r;
     advance(S, S.now + dt);
     if (r - lastSave > 5000) save();
     if (pressing) return; // never swap the DOM under a finger mid-tap
-    renderTop(); renderField(); renderSlots(); if (view && view.mode !== 'help') renderSheet(); drainToasts();
+    renderTop(); renderField(); renderSlots(); if (view && view.mode !== 'help' && view.mode !== 'settings') renderSheet(); drainToasts();
   }, 500);
   let pressing = false;
   document.addEventListener('pointerdown', () => { pressing = true; });
@@ -2174,7 +2553,7 @@ if (typeof document !== 'undefined') (function UI() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   window.addEventListener('pagehide', save);
   // expose for console play and testing
-  Object.assign(window, { venafrum: { get state() { return S; }, CONFIG, ITEMS, ART, simulate, act, botSession, level, storeUsed, storeCap, weather: (st = S, t) => weatherAt(st, t == null ? st.now : t), forecast: (st = S) => forecast(st), render: renderAll, setMult: m => { MULT = m; } } });
+  Object.assign(window, { venafrum: { get state() { return S; }, CONFIG, ITEMS, ART, simulate, act, botSession, prices: (st = S) => prices(st), hasKeepsake: id => hasKeepsake(S, id), ripe: () => ripeKeys(S).length, level, storeUsed, storeCap, weather: (st = S, t) => weatherAt(st, t == null ? st.now : t), forecast: (st = S) => forecast(st), render: renderAll, setMult: m => { MULT = m; } } });
 })();
 </script>
 <script>
@@ -2209,6 +2588,7 @@ const STORY_DATA = {
     decimus:  { name: 'Decimus',   title: 'Colony surveyor',      art: '📐', visitor: 'steward' },
     lucilla:  { name: 'Lucilla',   title: 'Trader from Capua',    art: '🧺', visitor: 'trader' },
     publius:  { name: 'Publius',   title: 'Your neighbor',        art: '👴', visitor: 'legionary' },
+    nonius:   { name: 'Nonius',    title: 'Bargeman',             art: '⛵' },
     tertius:  { name: 'Tertius',   title: 'Augur',                art: '🐦', visitor: 'augur' },
   },
 
@@ -2497,6 +2877,54 @@ const STORY_DATA = {
     },
   },
 
+  /* ---- Nonius the bargeman (v0.5). intro: when he first ties up. says: one line per manifest. */
+  barge: {
+    intro: [
+      ['n', 'A flat barge has tied up at your bank without asking. The man on it is counting your olive trees.'],
+      ['nonius', 'Nonius. I run cargo down the Volturnus and up the coast to Rome. I hand you a list, you fill my deck, I bring back bronze.'],
+      ['nonius', 'Full deck, Rome pays double. Half a deck, Rome pays like Capua. I sail in two days either way.'],
+      ['marcus', 'I loaded fourteen crates for him last spring. He thanked me for the twelve.'],
+      ['n', 'The barge waits at the landing, north of the footbridge. The builders can raise a {trapetum|olive mill} at your {horreum|storehouse}. Rome pays well for oil.'],
+    ],
+    says: [
+      'I counted eleven. You say twelve. Load another and we agree.',
+      'Rome eats like it has no mother. Fill the deck.',
+      'Mind the left side. We do not discuss the left side.',
+      'Last man packed the garlic next to my bed. Last man walks now.',
+      'My cousin sails faster. My cousin is also underwater.',
+      'If a customs man asks, it is all lettuce.',
+    ],
+  },
+
+  /* ---- regulars (v0.5): perk is shown in the hut; hi is the toast at tier 1; more at tier 2;
+     scene is the tessera scroll at tier 3. The rules live in CONFIG.regulars. */
+  regulars: {
+    trader: { perk: 'Tells you what the macellum will want tomorrow.',
+      hi: "You don't haggle. It worries me. Here, I'll tell you what sells tomorrow, before you starve.",
+      more: "Ten percent on top from now on. Tell the Capuans it's twenty.",
+      scene: ['I told my wife you are family. She asked what it costs. This much: a tree, and dinner whenever you are in town.', 'Bring your own wine. I know what mine is made of.'] },
+    healer: { perk: 'The lararium refills 1h more each day.',
+      hi: "I burned something at your lararium. It smells like feet. The lares like it, so leave it alone.",
+      more: "I'm paying you more. Tertia died and left me money. She got better, but I'm keeping it.",
+      scene: ['If you fall ill you come to me, at any hour, and I charge you nothing. I will tell everyone what you had.', 'Three jars of spring water. Drink one. The other two are for the smell.'] },
+    legionary: { perk: 'Any harvest has a 25% chance to give a seed back.',
+      hi: "You throw away good seed. Watch my hands. Shake it, blow on it, pocket it. That's the whole army.",
+      more: "Pension came. Eleven months late. You get some before the tavern does.",
+      scene: ["Quintus had the other half of one of these. Lost it in a dice game. To me.", 'So now I have three halves. Take one. Take the emmer too, my back hurts.'] },
+    temple: { perk: 'Omens turn up twice as often.',
+      hi: 'I have shown the owls where you live. This is a formal arrangement. Do not feed them.',
+      more: 'The temple has approved a higher rate. It took four meetings. Do not thank me, it goes in the record.',
+      scene: ['You have been entered in the temple book as reliable. There are two names on that page. The other man is dead.', 'The owl is on loan. The goddess has not been told.'] },
+    garland: { perk: 'Bees give neighbors +25% instead of +20%.',
+      hi: "I moved a hive behind your fence because the bees at my place heard everything and I couldn't relax.",
+      more: "I'm charging the brides more, so I'm paying you more, and if one of them asks, you know nothing.",
+      scene: ["I've told you about every wedding in this town and you never repeated one, or you did and nobody traced it to you, which is better.", 'So we split a token like proper people. And here are more bees. They were a gift. I hate them.'] },
+    steward: { perk: 'The seed stall always has an olive sapling.',
+      hi: 'The dominus owns the nursery. I have told them to keep a sapling back for you. They resent it.',
+      more: 'You may charge the dominus more. He believes expensive things taste better.',
+      scene: ['The dominus does not split tokens with farmers. I do, on my own time, behind the stables.', 'Two fig saplings. If anyone asks, they fell off a very good cart.'] },
+  },
+
   milestones: [
     { id: 'omen', title: 'A sign from the gods', check: S => S.stats.omens > 0, gift: { bucket: 1 }, lines: [
         ['tullia', 'An omen, in your own field! The {augures|priests who read signs} in Rome would be jealous.'],
@@ -2653,6 +3081,7 @@ const STORY = (() => {
     });
     milestones(S);
     augurStep(S);
+    if (S.barge) queueScene(S, 'barge:intro');
     placeOrders(S);
   }
 
@@ -2726,7 +3155,21 @@ const STORY = (() => {
     return plain(pool[hash(kind + ':' + (t || 0)) % pool.length]);
   }
 
+  /* ---- regulars and the bargeman (v0.5) ---- */
+  function onRegular(S, vid, t) {
+    const R = D.regulars[vid], name = CONFIG.visitors.types[vid].name; if (!R) return;
+    if (t === 3) { state(S); queueScene(S, 'reg:' + vid); return; }
+    emit(`${name}: “${plain(t === 1 ? R.hi : R.more)}”`, 'omen');
+    emit(t === 1 ? `${name} is a regular now. ${R.perk}` : `${name} pays 10% more from now on.`, 'good');
+  }
+  function bargeSay(S) { const L = D.barge.says; return plain(L[(S.barge ? S.barge.voyages : 0) % L.length]); }
+
   function sceneOf(S, q) {
+    if (q.id === 'barge:intro') return { kicker: 'Navis', title: 'A barge at the bank', lines: D.barge.intro };
+    if (q.id.startsWith('reg:')) { const vid = q.id.slice(4), who = Object.keys(D.CAST).find(k => D.CAST[k].visitor === vid);
+      return { kicker: 'Hospes', title: D.CAST[who].name + ' breaks a token', gift: null, shown: CONFIG.regulars.gifts[vid], lines: [
+        ['n', `${D.CAST[who].name} snaps a clay {tessera hospitalis|a token two households split, so each can prove the bond} in two and gives you one half. Pays 20% more from now on.`],
+        ...D.regulars[vid].scene.map(t => [who, t])] }; }
     if (q.id === 'augur:intro') return { kicker: 'Augur', title: 'Tertius reads the birds', lines: D.augur.intro };
     if (q.id.startsWith('ch')) { const n = +q.id.slice(2), ch = D.chapters[n]; return { kicker: 'Caput ' + roman(n), title: ch.title, lines: ch.lines, gift: ch.gift }; }
     if (q.id.startsWith('ms:')) { const m = D.milestones.find(x => 'ms:' + x.id === q.id); return { kicker: 'Primum', title: m.title, lines: m.lines, gift: m.gift }; }
@@ -2860,7 +3303,7 @@ i.la{text-decoration:underline dotted;cursor:help}
           // Shared papyrus scroll: queues with the forum proclamations so nothing overlaps.
           sceneBusy = true;
           const lines = sc.lines.map(([who, t]) => { const c = D.CAST[who]; return c && c.name ? { speaker: c.name, avatar: c.art, text: plain(t) } : plain(t); });
-          if (sc.gift) lines.push('Gift: ' + Object.entries(sc.gift).map(([id, n]) => n + ' ' + itemName(id)).join(', ') + '.');
+          if (sc.gift || sc.shown) lines.push('Gift: ' + Object.entries(sc.gift || sc.shown).map(([id, n]) => n + ' ' + itemName(id)).join(', ') + '.');
           RUX.scroll({ title: sc.kicker + ' · ' + sc.title, lines, button: first ? 'Begin' : 'Continue' }).then(() => {
             const G = game(); if (G && G.story && G.story.queue[0] && G.story.queue[0].id === q.id) finishScene(G);
             sceneBusy = false; commit(); tick();
@@ -2901,7 +3344,7 @@ i.la{text-decoration:underline dotted;cursor:help}
   }
 
   return {
-    DATA: D, step, onFill, festivalAt, donate, donations, state, omen, omenHTML: (kind, t) => omenRich(kind, t),
+    DATA: D, step, onFill, onRegular, bargeSay, festivalAt, donate, donations, state, omen, omenHTML: (kind, t) => omenRich(kind, t),
     happen, debug: { festival(id) { forced = id || null; }, happen(S, id) { return happen(S, id || true); }, replay(S) { S.story = null; } },
   };
 })();
