@@ -244,6 +244,36 @@ function walls(L, w, h, d, col = C.plaster) { // old plaster walls on a rough st
 }
 
 const BUILD = {
+  /* v0.5: the olive road */
+  press: () => { const L = []; // trapetum: a round basin, two half-round stones on an axle, and a beam press beside it
+    P(L, cylS(16), C.stone2, [0, .07, 0], [.24, .14, .24]); P(L, cylS(16), C.stone, [0, .15, 0], [.26, .03, .26]); P(L, cylS(16), '#6b5f3a', [0, .162, 0], [.21, .012, .21]);
+    P(L, cylS(8), C.stone, [0, .2, 0], [.05, .14, .05]);
+    for (const sx of [-1, 1]) P(L, cylS(14), C.stone2, [sx * .125, .24, 0], [.095, .07, .095], [0, 0, Math.PI / 2]);
+    P(L, cylS(6), C.wood2, [0, .25, 0], [.016, .74, .016], [0, 0, Math.PI / 2]);
+    amphora(L, .32, 0, .2, 1.1); amphora(L, .4, 0, .1, .9, C.terra); amphora(L, .25, 0, .28, .85, C.terra);
+    return L; },
+  barge: (full) => { const L = []; // flat river barge, bow to the north
+    P(L, box(), C.wood2, [0, .05, 0], [.36, .09, .86]); P(L, box(), C.wood, [0, .1, 0], [.3, .02, .8]);
+    for (const x of [-.17, .17]) P(L, box(), C.wood, [x, .13, 0], [.03, .07, .88]);
+    P(L, box(), C.wood, [0, .13, -.45], [.3, .09, .06], [-.5, 0, 0]); P(L, box(), C.wood, [0, .13, .45], [.3, .09, .06], [.5, 0, 0]);
+    P(L, cylS(6), C.wood2, [0, .42, -.12], [.014, .62, .014]); P(L, cylS(6), C.wood, [0, .66, -.12], [.011, .42, .011], [0, 0, Math.PI / 2]);
+    P(L, box(), '#efe0bd', [0, .6, -.12], [.38, .1, .05]); // furled sail
+    P(L, cylS(5), C.wood2, [.1, .2, .46], [.012, .46, .012], [.9, 0, 0]); // steering oar
+    const n = Math.round(full * 7), spots = [[-.08, .16], [.08, .2], [-.07, .3], [.08, .05], [-.08, .02], [.07, -.26], [-.07, -.28]];
+    for (let i = 0; i < n; i++) { const [x, z] = spots[i]; if (i % 3 === 1) amphora(L, x, .11, z, .95); else P(L, box(), i % 2 ? C.wood : '#b98a52', [x, .165, z], [.11, .1, .11], [0, i * .3, 0]); }
+    return L; },
+  dock: () => { const L = []; for (let i = 0; i < 5; i++) P(L, box(), i % 2 ? C.wood : C.wood2, [-.02, .06, -.2 + i * .1], [.34, .03, .09]);
+    for (const x of [-.16, .13]) for (const z of [-.22, .22]) P(L, cylS(6), C.wood2, [x, .04, z], [.022, .3, .022]); return L; },
+  herm: () => { const L = []; P(L, box(), C.stone2, [0, .025, 0], [.15, .05, .15]); P(L, box(), C.marble, [0, .2, 0], [.075, .32, .065]); P(L, sph(10, 8), C.marble, [0, .4, 0], .048); P(L, sph(8, 6), C.stone, [0, .385, .03], [.03, .035, .03]); P(L, cylS(10), C.marble, [0, .432, 0], [.062, .014, .062]); return L; },
+  sundial: () => { const L = []; P(L, cylS(10), C.stone2, [0, .03, 0], [.09, .06, .09]); P(L, cylS(10), C.marble, [0, .15, 0], [.035, .2, .035]); P(L, cylS(14), '#b07a34', [0, .265, 0], [.1, .025, .1], [.25, 0, 0]); P(L, box(), '#7d5420', [0, .31, 0], [.008, .09, .06], [.5, 0, 0]); return L; },
+  fountain: () => { const L = []; P(L, cylS(14), C.stone, [0, .05, 0], [.2, .1, .2]); P(L, cylS(14), '#5aa3bf', [0, .102, 0], [.165, .012, .165]); P(L, cylS(8), C.marble, [0, .15, 0], [.03, .12, .03]);
+    P(L, sph(10, 7), C.marble, [0, .245, .02], [.04, .04, .09], [-.6, 0, 0]); P(L, coneS(6), C.marble, [0, .31, -.065], [.045, .06, .015], [-.7, 0, 0]); P(L, sph(6, 5), '#bfe6f2', [0, .2, .13], [.012, .05, .012], [.5, 0, 0]); return L; },
+  flora: () => { const L = []; P(L, box(), C.stone2, [0, .05, 0], [.15, .1, .15]); P(L, coneS(10), C.marble, [0, .24, 0], [.07, .3, .07]); P(L, sph(8, 6), C.marble, [0, .33, 0], [.045, .06, .035]); P(L, sph(10, 8), C.marble, [0, .425, 0], .036); P(L, cylS(6), C.marble, [.05, .3, .04], [.012, .1, .012], [1, 0, -.3]);
+    for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28; P(L, ico(0), ['#e2453a', '#f2d43a', '#e79ab8'][i % 3], [Math.cos(a) * .035, .455, Math.sin(a) * .035], .014); P(L, ico(0), ['#e79ab8', '#e2453a', '#f2d43a'][i % 3], [Math.cos(a) * .11, .03, Math.sin(a) * .11], .026); } return L; },
+  minerva: () => { const L = []; P(L, box(), C.stone2, [0, .06, 0], [.17, .12, .17]); P(L, coneS(10), '#c08a3e', [0, .28, 0], [.075, .34, .075]); P(L, sph(8, 6), '#c08a3e', [0, .39, 0], [.05, .06, .04]); P(L, sph(10, 8), '#c98f45', [0, .485, 0], .038); P(L, coneS(8), '#8a5f2a', [0, .535, 0], [.04, .06, .045]);
+    P(L, cylS(6), '#8a5f2a', [.1, .35, .02], [.009, .5, .009]); P(L, coneS(5), '#d9c07a', [.1, .62, .02], [.018, .05, .018]); P(L, cylS(12), '#a8752f', [-.085, .27, .04], [.065, .014, .065], [Math.PI / 2, 0, .3]); P(L, sph(7, 6), '#8f8574', [-.07, .425, .03], [.022, .03, .02]); return L; },
+  canem: () => { const L = []; P(L, box(), '#2f2a26', [0, .012, 0], [.42, .022, .3]); P(L, box(), '#efe6d2', [0, .02, 0], [.37, .012, .25]);
+    for (const [x, z, w, d] of [[.01, .01, .17, .055], [-.1, -.03, .07, .06], [-.14, -.02, .04, .03], [-.05, .06, .02, .06], [.07, .06, .02, .06], [.11, -.02, .05, .016]]) P(L, box(), '#2f2a26', [x, .029, z], [w, .008, d]); P(L, box(), '#b4552d', [-.075, .03, -.002], [.018, .009, .05]); return L; },
   hut: () => { const L = [];
     walls(L, .74, .36, .56);
     tiledRoof(L, 0, .42, 0, .84, .72, .26);
@@ -517,7 +547,7 @@ function buildWorld() {
   const LAY = {
     hut: { x: 1.05, y: -.3, ry: .22 }, horreum: { x: 3.05, y: -.15, ry: -.28 }, pergola: { x: 2.05, y: -.72, ry: 0 },
     lararium: { x: -.55, y: 2.55, ry: Math.PI / 2 - .3 }, forum: { x: 5.35, y: -1.05, ry: -.15 },
-    gap: { x: 2, y: .5 }, townBridgeY: -1.05,
+    gap: { x: 2, y: .5 }, townBridgeY: -1.05, landingY: .02,
   };
   const scen = id => CONFIG.scenery.find(e => e.id === id);
   const scenIndex = id => { const s = scen(id); return s ? s.y * W + s.x : null; };
@@ -796,6 +826,29 @@ function buildWorld() {
   }
   if (scen('forum')) labelsFixed.push({ x: LAY.forum.x + .3, y: LAY.forum.y + .45, h: 0, html: scen('forum').name, cls: 'yardname' });
 
+  /* ----- v0.5: press, landing with barge, and keepsakes in the yard ----- */
+  const KEEP = { herm: [2.45, .02, .1], sundial: [1.72, -.02, 0], fountain: [2.08, -.32, 0], flora: [.45, -.12, .3], minerva: [-.38, 1.72, .7], canem: [1.6, .3, 0] };
+  let exGrp = null, exKey = '', bargeMesh = null;
+  function buildExtras() {
+    const S = V.state, B = S.barge, load = B ? B.lines.reduce((a, l) => a + Math.min(1, l.have / l.need), 0) / B.lines.length : 0, step = Math.ceil(load * 7) / 7;
+    const key = [!!S.press, B ? B.state + step : '', (S.keepsakes || []).join()].join('|'); if (key === exKey) return; exKey = key;
+    if (exGrp) { scene.remove(exGrp); exGrp.traverse(o => { if (o.geometry) o.geometry.dispose(); const k = pickables.indexOf(o); if (k >= 0) pickables.splice(k, 1); }); }
+    exGrp = new THREE.Group(); bargeMesh = null; const parts = [];
+    const put = (b, x, y, ry, s = 1) => { const [wx, wz] = at(x, y); place(parts, BUILD[b](), wx, hAt(wx, wz), wz, ry, s); };
+    if (S.press) put('press', -.28, .2, .35, 1);
+    for (const id of S.keepsakes || []) if (KEEP[id]) put(id, ...KEEP[id], 1.15);
+    if (B) {
+      const [, wz] = at(0, LAY.landingY), cx = riverCX(wz), hw = riverHW(wz);
+      place(parts, BUILD.dock(), cx - hw + .06, -.02, wz, 0, 1);
+      if (B.state === 'docked') { bargeMesh = new THREE.Mesh(merge(BUILD.barge(step)), mat); bargeMesh.castShadow = bargeMesh.receiveShadow = true; bargeMesh.position.set(cx + .1, -.1, wz); bargeMesh.scale.setScalar(.86); exGrp.add(bargeMesh); }
+      const pk = new THREE.Mesh(new THREE.BoxGeometry(.8, .6, .95).translate(0, .3, 0), pickMat); pk.position.set(cx, -.1, wz); pk.userData.act = 'landing'; exGrp.add(pk); pickables.push(pk);
+      if (!labelsFixed.some(l => l.id === 'landing')) labelsFixed.push({ id: 'landing', x: wzToX(cx) + .08, y: LAY.landingY + .5, h: 0, html: scen('landing') ? scen('landing').name : 'Landing', cls: 'yardname' });
+    }
+    if (parts.length) { const me = new THREE.Mesh(merge(parts), mat); me.castShadow = me.receiveShadow = true; exGrp.add(me); }
+    scene.add(exGrp); placeLabels(); dirty = true;
+  }
+  const wzToX = wx => wx + ox;
+
   /* ----- fence round the land you farm, with a gap where visitors wait ----- */
   let fenceMesh = null, fenceKey = '';
   function buildFence(owned) {
@@ -933,6 +986,7 @@ function buildWorld() {
     buildFence(owned);
     buildTown(typeof V.level === 'function' ? V.level(V.state) : 1);
     buildVisitors((V.state.slots || []).filter(s => s && s.order).length);
+    buildExtras();
     const inv = V.state.inv || {};
     for (const [id, q] of Object.entries(inv)) { const it = V.ITEMS[id];
       if (it && (it.kind === 'wildlife' || it.kind === 'omen') && q > (lastInv[id] || 0) && synced) critter(id, lastHarvest); }
@@ -975,7 +1029,7 @@ function buildWorld() {
   const bitGeo = new THREE.BoxGeometry(.05, .05, .05);
   function burst(i, crop) {
     const [px, pz] = at(i % W, (i / W) | 0), tint = (V.ART.tint && V.ART.tint[crop]) || '#ffd34d';
-    for (let k = 0; k < 14; k++) {
+    for (let k = 0, n = fx.length > 60 ? 4 : 14; k < n; k++) { // a whole-field harvest stays light on phones
       const m = new THREE.Mesh(bitGeo, new THREE.MeshBasicMaterial({ color: k % 3 ? tint : '#ffd34d', transparent: true }));
       m.position.set(px, .3, pz); scene.add(m);
       const a = Math.random() * 6.28, sp = .6 + Math.random() * .8;
@@ -1220,6 +1274,7 @@ function buildWorld() {
     const t = (now - clock0) / 1000;
     if (!reduceMotion) {
       U.uTime.value = t; stepWater(t);
+      if (bargeMesh) { bargeMesh.position.y = -.1 + Math.sin(t * 1.1) * .012; bargeMesh.rotation.z = Math.sin(t * .8) * .02; }
       for (const c of cells) if (c && c.sway) { const amp = c.tree ? .012 : .035; c.sway.rotation.z = Math.sin(t * 1.3 + c.phase) * amp; c.sway.rotation.x = Math.sin(t * .9 + c.phase * 1.3) * amp * .6; }
       puffs.forEach(p => { if (p.visible) { p.position.x = p.userData.bx + Math.sin(t * .25 + p.userData.ph) * .12; p.position.y = .22 + Math.sin(t * .5 + p.userData.ph) * .04; } });
       dirty = true;
