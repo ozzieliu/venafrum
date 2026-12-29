@@ -32,3 +32,28 @@ Seeds 7 and 99 land within about 10% of these numbers.
 - **Visitors wait until you see them.** An order's 8h clock starts when you first open the game after it arrives. Without this, everything that arrived overnight expired (7 to 10 expiries a day).
 - **Beans don't eat their own rich soil.** Otherwise an all-fava field fed itself to 1.5x forever and dominated (34 to 47% of income).
 - **Old olive trees stay put** after harvest (the open question from scope).
+
+# v0.5 playtest (2026-12-29)
+
+**How:** the old build (v0.4.1) was run on phone and desktop for 8 simulated days in the 3D view, and by the bot for 20 to 24 days. The new build was run the same way, plus a fresh farm on a phone screen using real taps through all seven tutorial steps, and an old save opened after 7 hours away.
+
+## Old and new, 16 seeds, 24 days
+
+| | v0.4.1 | v0.5 |
+|---|---|---|
+| Farms where the bot got stuck | 2 of 16 | 0 of 16 |
+| Average income a day, from day 6 | 2,975 | 3,816 |
+| Olive share of income, from day 6 | 28% | 37% |
+| Emmer share of income | 27% | 15% |
+| Villa reached | about day 17 | about day 17 |
+| Bronze unspent on day 24 | about 45,000 | about 20,000 |
+
+## Findings
+1. **Chores beat choices late on.** A check-in on day 11 needed about 90 taps to harvest and replant 22 beds. Now it takes two.
+2. **Fixed prices made one best crop.** Emmer won every day. Falling prices and daily demand spread planting out.
+3. **Nothing to buy after day 12.** The barge's keepsakes help, but the bot owns all six by about day 24 and bronze piles up again. This is the first thing to fix next.
+4. **The two stuck farms were a bot fault.** It filled the horreum with goods it refused to sell. A player can always sell.
+
+## Not tested
+- Sound by ear, on any speaker. Levels and errors were checked by machine only.
+- A real phone. Phone checks used a phone-sized browser window.

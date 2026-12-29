@@ -10,9 +10,9 @@ Five additions, chosen after playing v0.4.1 on phone and desktop and running sim
 |---|---|---|
 | Harvesting and replanting a full farm | about 4 taps a bed, 22 beds a check-in | 2 taps for the whole farm |
 | Emmer's share of income | 27% | 15% |
-| Bronze left after 24 days, nothing to buy | about 45,000 | about 21,000, after buying nearly everything |
+| Bronze left after 24 days, nothing to buy | about 45,000 | about 20,000, after buying nearly everything |
 | Olives' share of income from day 6 (target 30 to 40%) | 28% | 37%, oil included |
-| Average income a day from day 6 | about 3,000 | about 3,800 |
+| Average income a day from day 6 | 2,975 | 3,816 |
 
 Numbers come from the built-in bot over 16 seeds and 24 days. A person will play differently.
 
@@ -48,7 +48,7 @@ Numbers come from the built-in bot over 16 seeds and 24 days. A person will play
 - The simulation bot no longer hoards goods until its horreum jams.
 
 ### Known limits
-- Bronze still piles up once all six keepsakes are bought, around day 20.
+- Bronze still piles up once all six keepsakes are bought, around day 24.
 - Sounds were checked for level and errors by machine. They need a listen on real speakers and an iPhone.
 
 ### Where things are
